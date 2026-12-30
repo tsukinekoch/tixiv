@@ -23,6 +23,10 @@ fn allowed(u: &str) -> bool {
     if std::env::var("PC_BASE").is_ok_and(|b| u.starts_with(&format!("{b}/img/"))) {
         return true;
     }
+    #[cfg(all(debug_assertions, mobile))]
+    if option_env!("PC_BASE").is_some_and(|b| u.starts_with(&format!("{b}/img/"))) {
+        return true;
+    }
     url::Url::parse(u).is_ok_and(|u| u.scheme() == "https" && u.port().is_none() && matches!(u.host_str(), Some("i.pximg.net" | "s.pximg.net")))
 }
 
@@ -40,7 +44,10 @@ fn kind(b: &[u8]) -> Option<&'static str> {
 impl Pictures {
     pub fn new(dir: PathBuf) -> Self {
         let _ = fs::create_dir_all(&dir);
+        #[cfg(desktop)]
         let tls = ureq::tls::TlsConfig::builder().provider(ureq::tls::TlsProvider::NativeTls).root_certs(ureq::tls::RootCerts::PlatformVerifier).build();
+        #[cfg(mobile)]
+        let tls = ureq::tls::TlsConfig::builder().build();
         let agent = ureq::Agent::config_builder().timeout_global(Some(Duration::from_secs(40))).max_redirects(0).tls_config(tls).build().into();
         Self { dir, agent, running: Mutex::new(0), free: Condvar::new() }
     }

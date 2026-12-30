@@ -1,13 +1,12 @@
-//! Talks to pixiv through a real, signed-in pixiv page kept in a hidden window.
+//! Talks to pixiv through a real, signed-in pixiv page that stays hidden (page.rs).
 //! The page is given no access to the app: results are read back by evaluating scripts from here.
+use crate::page;
 use serde::Deserialize;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::{Duration, Instant};
-use tauri::webview::PageLoadEvent;
-use tauri::{AppHandle, Emitter, Manager, Url, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
-use tokio::sync::{oneshot, Mutex};
+use tauri::{AppHandle, Emitter, Manager, Url};
+use tokio::sync::Mutex;
 
-const LABEL: &str = "pixiv";
 const COOL_DOWN: Duration = Duration::from_secs(600);
 
 #[derive(Default)]
@@ -43,6 +42,11 @@ pub fn base() -> String {
     if let Ok(b) = std::env::var("PC_BASE") {
         return b;
     }
+    // A phone has no environment to read; the test build carries the address.
+    #[cfg(all(debug_assertions, mobile))]
+    if let Some(b) = option_env!("PC_BASE") {
+        return b.into();
+    }
     "https://www.pixiv.net".into()
 }
 
@@ -54,7 +58,7 @@ fn login_url() -> String {
 }
 
 /// A same-origin page without scripts, images or ads.
-fn quiet_url() -> Url {
+pub fn quiet_url() -> Url {
     format!("{}/robots.txt", base()).parse().unwrap()
 }
 
@@ -63,36 +67,8 @@ fn on_site(u: &Url) -> bool {
     u.origin() == b.origin()
 }
 
-fn window(app: &AppHandle) -> Result<WebviewWindow, String> {
-    if let Some(w) = app.get_webview_window(LABEL) {
-        return Ok(w);
-    }
-    let h = app.clone();
-    let w = WebviewWindowBuilder::new(app, LABEL, WebviewUrl::External(quiet_url()))
-        .title("pixivにログイン")
-        .inner_size(520.0, 760.0)
-        .visible(false)
-        .on_page_load(move |_, p| {
-            if p.event() == PageLoadEvent::Finished {
-                loaded(&h, p.url());
-            }
-        })
-        .build()
-        .map_err(|e| e.to_string())?;
-    let (h, w2) = (app.clone(), w.clone());
-    w.on_window_event(move |e| {
-        if let tauri::WindowEvent::CloseRequested { api, .. } = e {
-            api.prevent_close();
-            let _ = w2.hide();
-            h.state::<Pipe>().signing_in.store(false, Ordering::SeqCst);
-            let _ = h.emit("signin", "closed");
-        }
-    });
-    Ok(w)
-}
-
 /// While signing in, arriving back on pixiv itself means the sign-in page is done.
-fn loaded(app: &AppHandle, url: &Url) {
+pub fn loaded(app: &AppHandle, url: &Url) {
     let p = app.state::<Pipe>();
     if !p.signing_in.load(Ordering::SeqCst)
         || !on_site(url)
@@ -110,9 +86,7 @@ fn loaded(app: &AppHandle, url: &Url) {
         p.checking.store(false, Ordering::SeqCst);
         match r {
             Ok(me) => {
-                if let Ok(w) = window(&app) {
-                    let _ = w.hide();
-                }
+                let _ = page::show(&app, false).await;
                 app.state::<crate::store::Store>().set_user(&me.uid);
                 let _ = app.emit("signin", "ok");
             }
@@ -123,50 +97,37 @@ fn loaded(app: &AppHandle, url: &Url) {
     });
 }
 
-async fn eval(w: &WebviewWindow, js: String) -> Result<String, String> {
-    let (tx, rx) = oneshot::channel();
-    let tx = std::sync::Mutex::new(Some(tx));
-    w.eval_with_callback(js, move |v| {
-        if let Some(t) = tx.lock().unwrap().take() {
-            let _ = t.send(v);
-        }
-    })
-    .map_err(|e| e.to_string())?;
-    match tokio::time::timeout(Duration::from_secs(5), rx).await {
-        Ok(Ok(v)) => Ok(v),
-        _ => Err("net".into()),
-    }
+/// The user left the sign-in page without finishing.
+pub fn closed(app: &AppHandle) {
+    app.state::<Pipe>().signing_in.store(false, Ordering::SeqCst);
+    let _ = app.emit("signin", "closed");
 }
 
 impl Pipe {
-    pub fn sign_in(&self, app: &AppHandle) -> Result<(), String> {
-        let w = window(app)?;
+    pub async fn sign_in(&self, app: &AppHandle) -> Result<(), String> {
         self.signing_in.store(true, Ordering::SeqCst);
-        w.navigate(login_url().parse().unwrap()).map_err(|e| e.to_string())?;
-        w.show().map_err(|e| e.to_string())?;
-        let _ = w.set_focus();
-        Ok(())
+        page::go(app, login_url().parse().unwrap()).await?;
+        page::show(app, true).await
     }
 
     /// Brings the hidden page back to the quiet pixiv page when it is anywhere else.
-    async fn ready(&self, app: &AppHandle) -> Result<WebviewWindow, String> {
+    async fn ready(&self, app: &AppHandle) -> Result<(), String> {
         if self.signing_in.load(Ordering::SeqCst) {
             return Err("login".into());
         }
-        let w = window(app)?;
         let quiet = quiet_url();
         let probe = "document.readyState==='complete'?location.href:''".to_string();
         let end = Instant::now() + Duration::from_secs(25);
         let mut sent = false;
         while Instant::now() < end {
-            if let Ok(v) = eval(&w, probe.clone()).await {
+            if let Ok(v) = page::eval(app, probe.clone()).await {
                 let here: String = serde_json::from_str(&v).unwrap_or_default();
                 if here == quiet.as_str() {
-                    return Ok(w);
+                    return Ok(());
                 }
                 if !sent && !here.is_empty() {
                     sent = true;
-                    let _ = w.navigate(quiet.clone());
+                    let _ = page::go(app, quiet.clone()).await;
                 }
             }
             tokio::time::sleep(Duration::from_millis(120)).await;
@@ -180,7 +141,7 @@ impl Pipe {
         if pace.stop_until.is_some_and(|t| t > Instant::now()) {
             return Err("busy".into());
         }
-        let w = self.ready(app).await?;
+        self.ready(app).await?;
         if let Some(t) = pace.last {
             tokio::time::sleep(Duration::from_millis(gap).saturating_sub(t.elapsed())).await;
         }
@@ -189,14 +150,14 @@ impl Pipe {
         let js = format!(
             "(()=>{{const b=window.__pc=window.__pc||{{}};b[{id}]=0;fetch({path},{init}).then(async r=>{{const t=await r.text();b[{id}]={{s:r.status,b:t,u:r.headers.get('x-userid')}}}}).catch(()=>{{b[{id}]={{s:-1}}}});return 1}})()"
         );
-        let sent = eval(&w, js).await;
+        let sent = page::eval(app, js).await;
         pace.last = Some(Instant::now());
         sent?;
         let read = format!("(()=>{{const b=window.__pc;if(!b||!({id} in b))return -1;const v=b[{id}];if(v)delete b[{id}];return v}})()");
         let end = Instant::now() + Duration::from_secs(30);
         while Instant::now() < end {
             tokio::time::sleep(Duration::from_millis(60)).await;
-            let v = eval(&w, read.clone()).await?;
+            let v = page::eval(app, read.clone()).await?;
             if v == "0" {
                 continue;
             }

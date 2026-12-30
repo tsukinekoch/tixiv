@@ -173,8 +173,13 @@ impl Store {
         t.commit()
     }
 
-    pub fn unshelve(&self, i: i64) {
-        let _ = self.0.lock().unwrap().execute("INSERT OR REPLACE INTO shelf VALUES(?,1)", [i]);
+    pub fn unshelve(&self, ids: &[i64]) -> rusqlite::Result<()> {
+        let mut c = self.0.lock().unwrap();
+        let t = c.transaction()?;
+        for i in ids {
+            t.execute("INSERT OR REPLACE INTO shelf VALUES(?,1)", [i])?;
+        }
+        t.commit()
     }
 
     /// Makes a folder, or renames and moves an existing one. Giving an unused id brings a deleted folder back.
@@ -285,7 +290,7 @@ mod tests {
         let s = s();
         s.put(&[w(1, Value::Null)], From::Feed).unwrap();
         s.shelve(&[1], false, None).unwrap();
-        s.unshelve(1);
+        s.unshelve(&[1]).unwrap();
         s.shelve(&[1], false, None).unwrap();
         assert_eq!(s.dump().unwrap()[0]["shelf"], 1);
         s.shelve(&[1], true, None).unwrap();

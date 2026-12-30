@@ -18,6 +18,7 @@ const say = e => SAY[e] || `うまくいかなかった（${e}）`;
 let S = defaults(), works = [], byId = new Map(), uid = null, seenTo = 0, ended = false, busy = '', note = '', newer = null, got = null;
 let seeking = false, res = null;   // the search on screen: { word, ids, total, page, end }
 let folders = [], sel = new Set(), anchor = null, drag = null;   // the shelf
+const touch = matchMedia('(hover:none)').matches;   // a phone: no pointer to hover or drag with
 const v = { dir: 0, page: 'new', ex: 0, q: '', tag: null };
 let list = [], spots = { at: [] }, cur = null, undo = null, tm;
 
@@ -58,7 +59,7 @@ function head() {
     const e = ext();
     if (e) s += `<div class="rule">${e.tags.map(t => `<button class="chip" data-a="untag" data-t="${esc(t)}" aria-label="${esc(t)}を外す">${esc(t)}${ic('x')}</button>`).join('')}<button class="chip" data-a="addtag" aria-label="タグを追加">${ic('plus')}</button>${e.tags.length > 1 ? `<button class="sw" role="switch" aria-checked="${!!e.all}" data-a="all">全部のタグに一致<i></i></button>` : ''}<button class="sw" role="switch" aria-checked="${!!e.exact}" data-a="exact">完全一致<i></i></button><button class="sw" role="switch" aria-checked="${!!e.s}" data-a="auto">棚に自動で入れる<i></i></button>${e.s ? `<button class="chip" data-a="dest" aria-label="入れ先 ${esc(dirName(dest(e)))}">${ic(dest(e) ? 'dir' : 'shelf')}<span>${esc(dirName(dest(e)))}</span>${ic('down')}</button>` : ''}</div>`;
   }
-  if (p === 'shelf' && uid) s = `<div class="rule path"><button data-a="cd" data-f="0" ${v.dir ? '' : 'aria-current="true"'}>棚</button>${path(folders, v.dir).map(f => `${ic('r')}<button data-a="${f.id === v.dir ? 'dirmenu' : 'cd'}" data-f="${f.id}" ${f.id === v.dir ? 'aria-current="true"' : ''}><span>${esc(f.n)}</span>${f.id === v.dir ? ic('down') : ''}</button>`).join('')}<button class="chip" data-a="mkdir">${ic('plus')}フォルダ</button>${sel.size ? `<span class="sum">${sel.size}個を選択</span><button class="chip" data-a="moveto">${ic('dir')}フォルダに移す</button><button class="chip" data-a="unsel">選択を解除</button>` : folders.some(f => f.up === v.dir) ? `<button class="sw" role="switch" aria-checked="${!!S.deep}" data-a="deep">中のフォルダの作品も表示<i></i></button>` : ''}</div>`;
+  if (p === 'shelf' && uid) s = `<div class="rule path"><button data-a="cd" data-f="0" ${v.dir ? '' : 'aria-current="true"'}>棚</button>${path(folders, v.dir).map(f => `${ic('r')}<button data-a="${f.id === v.dir ? 'dirmenu' : 'cd'}" data-f="${f.id}" ${f.id === v.dir ? 'aria-current="true"' : ''}><span>${esc(f.n)}</span>${f.id === v.dir ? ic('down') : ''}</button>`).join('')}<button class="chip" data-a="mkdir">${ic('plus')}フォルダ</button>${(n => n > sel.size ? `<button class="chip" data-a="selall">すべて選ぶ</button>` : '')(listed().length)}${sel.size ? `<span class="sum">${sel.size}個を選択</span><button class="chip" data-a="moveto">${ic('dir')}フォルダに移す</button><button class="chip red" data-a="takeoff">棚から外す</button><button class="chip" data-a="unsel">選択を解除</button>` : folders.some(f => f.up === v.dir) ? `<button class="sw" role="switch" aria-checked="${!!S.deep}" data-a="deep">中のフォルダの作品も表示<i></i></button>` : ''}</div>`;
   if (p === 'find' && S.past.length) s = `<div class="rule">${S.past.map(t => `<span class="chip two" ${res?.word === t ? 'aria-current="true"' : ''}><button data-a="again" data-t="${esc(t)}">${esc(t)}</button><button data-a="forget" data-t="${esc(t)}" aria-label="${esc(t)}を消す">${ic('x')}</button></span>`).join('')}${res ? `<span class="sum">${res.total.toLocaleString()}個</span>` : ''}</div>`;
   if (p === 'mark') {
     const c = new Map();
@@ -79,17 +80,25 @@ function body() {
     view.innerHTML = `<div class="cols">${col('ユーザー', S.users.map(u => [u.id, u.n, works.filter(w => w.uid === u.id).length]), 'user')}${col('タグ', S.tags.map(t => [t, t, works.filter(w => w.keys.includes(norm(t))).length]), 'tag')}</div><datalist id="dl-user">${[...users].slice(0, 2000).map(([i, n]) => `<option value="${esc(names.get(n) > 1 ? `${n} #${i}` : n)}">`).join('')}</datalist><datalist id="dl-tag">${allTags().slice(0, 1000).map(t => `<option value="${esc(t)}">`).join('')}</datalist>`;
     return;
   }
-  list = pick(v.page === 'find' ? (res?.ids || []).map(i => byId.get(i)).filter(Boolean) : works, S, { ...v, ext: v.page === 'new' ? ext() : null, dirs: S.deep || v.q ? v.dir && under(folders, v.dir) : new Set([v.dir]) });
+  list = listed();
   const boxes = v.page === 'shelf' && !v.q ? dirs() : '';
-  const more = v.page === 'find' && res && !res.end ? `<button class="more tool" data-a="next60">続きを読む</button>` : v.page === 'new' && !ended ? `<button class="more tool" data-a="older">前の新着を読む</button>` : '';
-  view.innerHTML = boxes + (list.length ? '<div class="grid"></div>' : boxes ? '' : `<p class="none">${busy && v.page !== 'find' || seeking && v.page === 'find' ? '読み込み中' : v.page === 'find' && !res ? '' : '作品がない'}</p>`) + (v.q ? `<button class="more tool" data-a="wide">${ic('world')}pixiv全体で「${esc(v.q)}」を検索</button>` : '') + more;
+  view.innerHTML = boxes + (list.length ? '<div class="grid"></div>' : boxes ? '' : `<p class="none">${busy && v.page !== 'find' || seeking && v.page === 'find' ? '読み込み中' : v.page === 'find' && !res ? '' : '作品がない'}</p>`) + (v.q ? `<button class="more tool" data-a="wide">${ic('world')}pixiv全体で「${esc(v.q)}」を検索</button>` : '') + more();
   lay();
 }
+const listed = () => pick(v.page === 'find' ? (res?.ids || []).map(i => byId.get(i)).filter(Boolean) : works, S, { ...v, ext: v.page === 'new' ? ext() : null, dirs: S.deep || v.q ? v.dir && under(folders, v.dir) : new Set([v.dir]) });
+const more = () => v.page === 'find' && res && !res.end ? `<button class="more tool" data-a="next60">続きを読む</button>` : v.page === 'new' && !ended ? `<button class="more tool ${busy ? 'spin' : ''}" data-a="older">${busy === 'older' ? '読み込み中' : '前の新着を読む'}</button>` : '';
+// Works added at the end leave the cards above untouched. Anything else is drawn afresh.
+function grow() {
+  const g = $('.grid'), next = listed();
+  if (!g || next.length < list.length || list.some((w, i) => w.id !== next[i].id)) return draw();
+  list = next; head(); spots = place(list, g.clientWidth, S.n, 50 + 16, cutAt()); g.style.height = spots.height + 'px'; paint();
+  $('[data-a=older],[data-a=next60]')?.remove(); $('#view').insertAdjacentHTML('beforeend', more());
+}
+const cutAt = () => v.page === 'new' ? list.findIndex(w => w.id <= seenTo) : -1;
 // Positions are worked out for everything; only the cards near the screen exist.
 function lay() {
   const g = $('.grid'); if (!g) return;
-  const cut = v.page === 'new' ? list.findIndex(w => w.id <= seenTo) : -1;
-  spots = place(list, g.clientWidth, S.n, (v.page === 'mark' ? 74 : 50) + 16, cut);
+  spots = place(list, g.clientWidth, S.n, (v.page === 'mark' ? 74 : 50) + 16, cutAt());
   g.style.height = spots.height + 'px';
   g.replaceChildren();
   if (spots.line != null) g.insertAdjacentHTML('beforeend', `<div class="seen" style="top:${spots.line}px">前回はここまで</div>`);
@@ -103,7 +112,7 @@ function paint() {
     if (near && !e) {
       const d = document.createElement('article'); d.className = 'w'; d.dataset.i = i; d.dataset.w = list[i].id;
       d.style.cssText = `width:${p.w}px;left:${p.x}px;top:${p.y}px;--ph:${p.h}px`; d.innerHTML = card(list[i]);
-      if (v.page === 'shelf') { d.draggable = true; d.classList.toggle('sel', sel.has(list[i].id)); }
+      if (v.page === 'shelf') { d.draggable = !touch; d.classList.toggle('sel', sel.has(list[i].id)); }
       // Keep the reading order for the Tab key while cards come and go.
       g.insertBefore(d, [...g.children].find(x => +x.dataset.i > i) || null);
     } else if (!near && e) e.remove();
@@ -161,7 +170,13 @@ async function put(ids, to) {
     try { for (const f of new Set(was.map(x => x[2]))) await set(was.filter(x => x[1] === 0 && x[2] === f).map(x => x[0]), folders.some(x => x.id === f) ? f : 0); await off(was.filter(x => x[1] !== 0).map(x => x[0])); } catch (e) { fail(e); } draw();
   });
 }
-async function off(ids) { for (const i of ids) { await invoke('unshelve', { id: i }); byId.get(i).shelf = 1; } }
+async function off(ids) { if (ids.length) await invoke('unshelve', { ids }); for (const i of ids) byId.get(i).shelf = 1; }
+async function takeOff(ids) {
+  await off(ids); sel.clear(); draw();
+  toast(`${ids.length}個を棚から外した`, async () => {
+    try { for (const [folder, l] of Map.groupBy(ids, i => dest({ to: byId.get(i).dir }))) { await invoke('shelve', { ids: l, byHand: true, folder }); for (const i of l) Object.assign(byId.get(i), { shelf: 0, dir: folder }); } } catch (e) { fail(e); } draw();
+  });
+}
 // `not` is a folder being moved: it cannot go inside itself.
 function pickDir(x, y, fn, not) {
   const no = not ? under(folders, not) : new Set(), row = (i, t, icon, deep) => `<button class="m" role="menuitem" data-i="${i}" style="padding-inline-start:${12 + Math.min(deep, 8) * 16}px">${ic(icon)}<span>${esc(t)}</span></button>`;
@@ -182,6 +197,7 @@ function choose(w, range) {
   if (range && a >= 0) for (const x of list.slice(Math.min(a, b), Math.max(a, b) + 1)) sel.add(x.id); else { sel.has(w.id) ? sel.delete(w.id) : sel.add(w.id); anchor = w.id; }
   marks();
 }
+const all = () => { for (const w of list) sel.add(w.id); marks(); };
 function marks() { head(); for (const e of document.querySelectorAll('.w')) e.classList.toggle('sel', sel.has(+e.dataset.w)); }
 const target = e => {
   const t = drag && e.target.closest?.('.dir,.path [data-f]'); if (!t) return null;
@@ -214,7 +230,7 @@ async function find(word, page = 1) {
       got = add.filter(i => !no(byId.get(i))).length; if (res.end) break;
     }
   } catch (e) { fail(e); if (res) res.stuck = true; }
-  seeking = false; if (v.page === 'find') draw();
+  seeking = false; if (v.page === 'find') page > 2 ? grow() : draw();
 }
 const nextPage = () => res && !res.end && find(res.word, res.page + 1);
 
@@ -244,6 +260,8 @@ let toggle = null;
 // ---- one work, large
 let shown = 0;
 async function big(id) {
+  // The phone's back button closes the work instead of the app.
+  if (touch && history.state !== 'big') history.pushState('big', '');
   cur = byId.get(id); const turn = ++shown; toggle = null;
   $('#big').innerHTML = `<div class="stage"><div class="roll" tabindex="0"><img src="${src(thumb(cur.url))}" alt="${esc(cur.t)}" class="fit" ${size(cur.w, cur.h)}></div><button class="nx" style="left:0" data-a="prev" aria-label="前">${ic('l')}</button><button class="nx" style="right:0" data-a="next" aria-label="次">${ic('r')}</button></div><aside></aside>`;
   $('#big').hidden = false; side(); $('.roll').focus({ preventScroll: true });
@@ -266,7 +284,9 @@ function side() {
   if (was && toggle) $('#big [data-a=play]').replaceWith(was);
 }
 const step = d => { const i = list.indexOf(cur); if (list.length) big(list[(i + d + list.length) % list.length].id); };
-const shut = () => { $('#big').hidden = true; $('#big').innerHTML = ''; cur = null; shown++; toggle = null; };
+const shut = () => { if (cur && history.state === 'big') history.back(); $('#big').hidden = true; $('#big').innerHTML = ''; cur = null; shown++; toggle = null; };
+
+addEventListener('popstate', () => { $('#menu').hidden = true; if (cur) shut(); });
 
 // ---- messages and menus
 function toast(t, u) {
@@ -320,11 +340,20 @@ async function mark(w) {
   w.wait = false; refresh(w); if (cur === w) side(); if (v.page === 'mark') draw();
 }
 async function run(name, fn) {
-  if (busy) return; busy = name; draw();
-  try { await fn(); } catch (e) { fail(e); }
+  if (busy) return; busy = name; const redraw = name === 'older' ? grow : draw; redraw();
+  let ok = true; try { await fn(); } catch (e) { ok = false; fail(e); }
   busy = ''; note = '';
-  await reload(); await shelve(); draw();
+  await reload(); await shelve(); redraw(); if (name !== 'older') onward(); return ok;
 }
+// Reaching the end reads further back. When that keeps bringing nothing for the tab on screen, or fails, it stops and leaves the button.
+let empty = 0;
+const DRY = 3, atEnd = () => { const t = $('#view'); return t.scrollTop > 0 && t.scrollTop + t.clientHeight > t.scrollHeight - 600; };
+async function older() {
+  const n = list.length, where = v.ex, ok = await run('older', () => invoke('older')); if (ok == null) return;
+  if (where === v.ex && v.page === 'new') empty = !ok ? DRY : list.length > n ? 0 : empty + 1;
+  onward();
+}
+const onward = () => { if (v.page === 'new' && uid && !ended && !busy && !cur && !v.q && empty < DRY && atEnd()) older(); };
 const sync = () => run('feed', () => invoke('sync_feed'));
 const syncMarks = () => run('marks', () => invoke('sync_marks'));
 async function start() {
@@ -350,7 +379,7 @@ document.addEventListener('click', e => {
   if (!b || b.closest('#menu,#toast')) return;
   const d = b.dataset, q = b.getBoundingClientRect(), x = q.left, y = q.bottom + 4, w = byId.get(+b.closest('[data-w]')?.dataset.w), ex = ext();
   if (d.p) { if (d.p === v.page) v.dir = 0; sel.clear(); Object.assign(v, { page: d.p, q: '' }); go(); if (d.p === 'find' && !res) $('#word').focus(); return; }
-  if (d.e) { v.ex = +d.e; go(); return; }
+  if (d.e) { v.ex = +d.e; empty = 0; go(); return; }
   ({
     login() { invoke('sign_in').catch(fail); }, open() { v.page === 'shelf' && (e.ctrlKey || e.shiftKey || sel.size) ? choose(w, e.shiftKey) : big(w.id); }, prev() { step(-1); }, next() { step(1); }, close: shut, web() { invoke('open_web', { id: w.id }).catch(fail); },
     async update() { got = 0; nav(); try { await invoke('update', { version: newer }); } catch (e) { got = null; nav(); toast(e === 'net' ? 'GitHubにつながらず、更新できなかった' : say(e)); } },
@@ -359,7 +388,7 @@ document.addEventListener('click', e => {
     star() { w.star = w.star === +d.n ? 0 : +d.n; invoke('star', { id: w.id, n: w.star }); if (cur === w) side(); if (v.page === 'mark' && S.sort === 'star' && !cur) draw(); else refresh(w); },
     sort() { menu(Object.entries(SORT).map(([k, s]) => mi(k, s[0], k === S.sort ? 'on' : '')).join(''), x, y, k => { S.sort = k; S.desc = !['user', 'title'].includes(k); save(); go(); }); },
     dir() { S.desc = !S.desc; save(); go(); }, bt() { v.tag = v.tag === d.t ? null : d.t; go(); },
-    sync() { v.page === 'mark' ? syncMarks() : sync(); }, older() { run('older', () => invoke('older')); },
+    sync() { v.page === 'mark' ? syncMarks() : sync(); }, older() { empty = 0; older(); },
     again() { find(d.t); }, forget() { S.past = S.past.filter(t => t !== d.t); save(); head(); }, next60: nextPage, wide() { find(v.q.trim()); }, play() { toggle?.(); },
     target() { menu(Object.entries(FIND).map(([k, t]) => mi(k, t, k === S.target ? 'on' : '')).join(''), x, y, k => { S.target = k; redo(); }); },
     age() { menu(Object.entries(AGE).map(([k, t]) => mi(k, t, k === S.mode ? 'on' : '')).join(''), x, y, k => { S.mode = k; redo(); }); }, old() { S.old = !S.old; redo(); },
@@ -370,6 +399,7 @@ document.addEventListener('click', e => {
     auto() { if (ex.s) { ex.s = false; save(); head(); } else pickDir(x, y, to => { ex.s = true; ex.to = to; save(); shelve().catch(fail); head(); }); },
     dest() { pickDir(x, y, to => { ex.to = to; save(); head(); }); },
     cd() { cd(+d.f); }, dirmenu() { dirMenu(+d.f, x, y); }, mkdir() { askName(x, y, '', n => mkdir(v.dir, n).then(draw, fail)); }, deep() { S.deep = !S.deep; save(); go(); },
+    selall() { all(); }, takeoff() { takeOff([...sel]).catch(fail); },
     moveto() { move([...sel], x, y); }, unsel() { sel.clear(); marks(); },
     freeuser() { change('ブロックを解除', () => { S.users = S.users.filter(u => u.id !== +d.t); }); }, freetag() { change('ブロックを解除', () => { S.tags = S.tags.filter(t => t !== d.t); }); },
   })[d.a]?.();
@@ -386,9 +416,9 @@ document.addEventListener('contextmenu', e => {
   if (e.target.closest('input')) return; e.preventDefault();
   const f = +e.target.closest('.dir,.path [data-f]')?.dataset.f; if (f) return dirMenu(f, e.clientX, e.clientY);
   const w = byId.get(+e.target.closest('[data-w]')?.dataset.w); if (!w) return;
-  if (sel.has(w.id) && !cur) { const ids = [...sel]; return menu(mi('m', `${ids.length}個をフォルダに移す`) + mi('off', `${ids.length}個を棚から外す`), e.clientX, e.clientY, i => i === 'm' ? move(ids, e.clientX, e.clientY) : off(ids).then(() => { sel.clear(); draw(); toast(`${ids.length}個を棚から外した`, () => { const by = Map.groupBy(ids, i => byId.get(i).dir || 0); Promise.all([...by].map(([folder, l]) => invoke('shelve', { ids: l, byHand: true, folder }))).then(() => { for (const i of ids) byId.get(i).shelf = 0; draw(); }, fail); }); }, fail)); }
+  if (sel.has(w.id) && !cur) { const ids = [...sel]; return menu(mi('m', `${ids.length}個をフォルダに移す`) + mi('off', `${ids.length}個を棚から外す`), e.clientX, e.clientY, i => i === 'm' ? move(ids, e.clientX, e.clientY) : takeOff(ids).catch(fail)); }
   menu(mi('web', 'pixivで開く') + (w.shelf === 0 ? mi('off', '棚から外す') : mi('on', '棚に入れる')) + mi('move', w.shelf === 0 ? 'フォルダに移す' : 'フォルダに入れる') + (v.page === 'shelf' && !cur ? mi('pick', '選択') : '') + '<hr>' + mi('u', 'ユーザーをブロック', 'red') + '<h3>タグをブロック</h3>' + w.tags.map(t => mi('t' + t, t, 'red')).join(''), e.clientX, e.clientY, i => {
-    const set = (on) => { w.shelf = on ? 0 : 1; on ? invoke('shelve', { ids: [w.id], byHand: true }) : invoke('unshelve', { id: w.id }); draw(); };
+    const set = (on) => { w.shelf = on ? 0 : 1; on ? invoke('shelve', { ids: [w.id], byHand: true }) : invoke('unshelve', { ids: [w.id] }); draw(); };
     if (i === 'web') invoke('open_web', { id: w.id }).catch(fail); else if (i === 'move') move([w.id], e.clientX, e.clientY); else if (i === 'pick') choose(w); else if (i === 'on') { set(true); toast('棚に入れた', () => set(false)); } else if (i === 'off') { set(false); toast('棚から外した', () => set(true)); }
     else if (i === 'u') block('user', { id: w.uid, n: w.u }); else block('tag', i.slice(1));
   });
@@ -402,12 +432,13 @@ document.addEventListener('keydown', e => {
   if (e.key === 'F5' || (e.ctrlKey && e.key === 'r')) { e.preventDefault(); if (uid) v.page === 'mark' ? syncMarks() : v.page === 'find' ? v.word && find(v.word) : sync(); return; }
   if (e.ctrlKey && e.key === 'f') { e.preventDefault(); ($('#q') || $('#word'))?.select(); return; }
   if (e.key === 'Escape') { if (!$('#menu').hidden) $('#menu').hidden = true; else if (cur) shut(); else if (sel.size) { sel.clear(); marks(); } return; }
-  if (e.ctrlKey && e.key === 'a' && v.page === 'shelf' && !cur && !e.target.closest('input')) { e.preventDefault(); for (const w of list) sel.add(w.id); marks(); return; }
+  if (e.ctrlKey && e.key === 'a' && v.page === 'shelf' && !cur && !e.target.closest('input')) { e.preventDefault(); all(); return; }
+  if (e.key === 'Delete' && v.page === 'shelf' && !cur && sel.size && $('#menu').hidden && !e.target.closest('input')) { takeOff([...sel]).catch(fail); return; }
   if (cur && $('#menu').hidden && !e.target.closest('input')) { if (e.key === 'ArrowRight') step(1); if (e.key === 'ArrowLeft') step(-1); if (e.key === ' ' && toggle && !e.target.closest('button')) { e.preventDefault(); toggle(); } }
 });
 // A picture without the larger size falls back to the small one the list named.
 document.addEventListener('error', e => { const i = e.target; if (i.tagName === 'IMG' && i.dataset.alt && i.src !== i.dataset.alt) { i.src = i.dataset.alt; delete i.dataset.alt; } }, true);
 // Reaching the end of the results asks for the next page. A failure leaves the button to press instead.
-$('#view').addEventListener('scroll', () => { paint(); const t = $('#view'); if (v.page === 'find' && !seeking && !cur && t.scrollTop > 0 && t.scrollTop + t.clientHeight > t.scrollHeight - 300 && !res?.stuck) nextPage(); }, { passive: true });
+$('#view').addEventListener('scroll', () => { paint(); const t = $('#view'); if (v.page === 'find' && !seeking && !cur && t.scrollTop > 0 && t.scrollTop + t.clientHeight > t.scrollHeight - 300 && !res?.stuck) nextPage(); onward(); }, { passive: true });
 let wide = 0; new ResizeObserver(() => { const w = $('#view').clientWidth; if (w !== wide) { wide = w; lay(); } }).observe($('#view'));
 start().catch(fail);

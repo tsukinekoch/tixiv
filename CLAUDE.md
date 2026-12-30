@@ -6,7 +6,7 @@ A personal pixiv viewer for one person's Windows PC. Tauri 2 + Rust, plain JS wi
 - `scripts/setup-linux.sh` prepares a fresh Ubuntu machine. `scripts/test.sh` runs every check.
 - The end-to-end test drives the real app against `test/mock.mjs`, a stand-in for pixiv. Tests must never contact the real pixiv.
 - Cloud sessions cannot sign in to pixiv. Behaviour against the real site is only confirmed by the owner on their PC.
-- To ship: set the same version in `src-tauri/Cargo.toml` and `src-tauri/tauri.conf.json`, run `cargo build` so `Cargo.lock` follows, push to main. The release workflow builds on Windows and puts the zip on Releases. This repository is public: anything pushed can be read by anyone.
+- To ship: set the same version in `src-tauri/Cargo.toml` and `src-tauri/tauri.conf.json`, run `cargo build` so `Cargo.lock` follows, push to main. The release workflow builds on Windows and puts a single `Tixiv.exe` on Releases (the owner wants an exe, not a zip). This repository is public: anything pushed can be read by anyone.
 
 ## Rules that must hold
 - Listing requests go one at a time, at least 1.5 s apart, and stop for 10 minutes after HTTP 429 (`pipe.rs`).

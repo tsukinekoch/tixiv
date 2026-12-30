@@ -14,7 +14,7 @@ Data lives in `%LOCALAPPDATA%\dev.tsukineko.pixiv-client` (the name the app had 
     scripts/test.sh          # every check
 
 ## Windows build
-Raise the version in `src-tauri/Cargo.toml` and `src-tauri/tauri.conf.json` and push to main, or run the `release` workflow by hand. The zip appears on the Releases page.
+Raise the version in `src-tauri/Cargo.toml` and `src-tauri/tauri.conf.json` and push to main, or run the `release` workflow by hand. `Tixiv.exe` appears on the Releases page. It is a single file with nothing beside it.
 
 From Linux: `scripts/setup-linux.sh --windows`, then
 

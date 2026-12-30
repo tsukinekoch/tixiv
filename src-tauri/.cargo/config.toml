@@ -1,0 +1,3 @@
+# The release is one exe that needs nothing beside it, not even the Visual C++ runtime.
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]

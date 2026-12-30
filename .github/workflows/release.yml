@@ -1,5 +1,5 @@
-# Builds the Windows app and puts the zip on the Releases page.
-# Runs when the version in tauri.conf.json changes on main, or by hand (which replaces the zip of the current version).
+# Builds the Windows app and puts Tixiv.exe on the Releases page.
+# Runs when the version in tauri.conf.json changes on main, or by hand (which replaces the exe of the current version).
 name: release
 on:
   push:
@@ -37,7 +37,12 @@ jobs:
         name: Start it once
         shell: pwsh
         run: |
-          $p = Start-Process src-tauri/target/release/tixiv.exe -PassThru
+          # Alone in an empty folder, the way it is handed out.
+          $d = New-Item -ItemType Directory "$env:RUNNER_TEMP/alone"
+          Copy-Item src-tauri/target/release/tixiv.exe "$d/Tixiv.exe"
+          $vs = & "${env:ProgramFiles(x86)}/Microsoft Visual Studio/Installer/vswhere.exe" -latest -products * -find VC/Tools/MSVC/**/Hostx64/x64/dumpbin.exe | Select-Object -First 1
+          if ($vs) { $deps = & $vs /dependents "$d/Tixiv.exe"; $deps; if ($deps -match 'VCRUNTIME|MSVCP|WebView2Loader') { throw 'It still needs a file beside it' } }
+          $p = Start-Process "$d/Tixiv.exe" -PassThru
           Start-Sleep 12
           if ($p.HasExited) { throw "The app closed by itself with code $($p.ExitCode)" }
           $p.Refresh(); "Window title: $($p.MainWindowTitle)"
@@ -48,9 +53,6 @@ jobs:
         shell: bash
         run: |
           v=${{ steps.v.outputs.v }}
-          mkdir -p out/Tixiv
-          cp src-tauri/target/release/tixiv.exe out/Tixiv/Tixiv.exe
-          cp ui/fonts/LICENSE out/Tixiv/font-license.txt
-          (cd out && 7z a -tzip "../Tixiv-$v-windows.zip" Tixiv >/dev/null)
-          gh release view "v$v" >/dev/null 2>&1 || gh release create "v$v" --target "$GITHUB_SHA" --title "v$v" --notes "Unzip and run Tixiv.exe."
-          gh release upload "v$v" "Tixiv-$v-windows.zip" --clobber
+          mkdir -p out && cp src-tauri/target/release/tixiv.exe out/Tixiv.exe
+          gh release view "v$v" >/dev/null 2>&1 || gh release create "v$v" --target "$GITHUB_SHA" --title "Tixiv $v" --notes "Download Tixiv.exe and open it. Nothing to install."
+          gh release upload "v$v" out/Tixiv.exe --clobber

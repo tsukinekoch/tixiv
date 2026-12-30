@@ -1,0 +1,6 @@
+{
+  "identifier": "main",
+  "description": "Only the app's own window may call into the app. The pixiv window has no permissions.",
+  "windows": ["main"],
+  "permissions": ["core:default"]
+}

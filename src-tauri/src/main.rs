@@ -1,0 +1,229 @@
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+mod img;
+mod pipe;
+mod store;
+
+use pipe::Pipe;
+use serde_json::{json, Value};
+use std::collections::HashSet;
+use std::sync::Arc;
+use std::time::{SystemTime, UNIX_EPOCH};
+use store::Store;
+use tauri::{AppHandle, Emitter, Manager, State, WebviewUrl, WebviewWindowBuilder};
+
+/// Space between listing requests, in milliseconds.
+const GAP: u64 = 1500;
+const FIRST_PAGES: u32 = 3;
+const MOST_PAGES: u32 = 10;
+
+#[derive(Default)]
+struct Turn(tokio::sync::Mutex<()>);
+
+fn now() -> u64 {
+    SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs())
+}
+
+#[tauri::command]
+async fn load(s: State<'_, Store>) -> Result<Value, String> {
+    Ok(json!({ "works": s.dump().map_err(|e| e.to_string())?, "settings": s.get("settings").and_then(|v| serde_json::from_str::<Value>(&v).ok()),
+        "uid": s.get("uid"), "newest": s.newest(), "end": s.get("feed_end").is_some() }))
+}
+
+#[tauri::command]
+fn save(s: State<Store>, settings: Value) {
+    s.set("settings", &settings.to_string());
+}
+
+#[tauri::command]
+async fn sign_in(app: AppHandle, p: State<'_, Pipe>) -> Result<(), String> {
+    p.sign_in(&app)
+}
+
+async fn feed_page(app: &AppHandle, page: u32) -> Result<(usize, usize), String> {
+    let b = app.state::<Pipe>().get(app, &format!("/ajax/follow_latest/illust?p={page}&tag=&mode=all&lang=ja"), GAP).await?;
+    let list = b["thumbnails"]["illust"].as_array().ok_or("changed")?;
+    let (ids, fresh) = app.state::<Store>().put(list, true).map_err(|e| e.to_string())?;
+    Ok((ids.len(), fresh))
+}
+
+/// Reads the followed artists' newest works until it meets one already in the ledger.
+#[tauri::command]
+async fn sync_feed(app: AppHandle, s: State<'_, Store>, t: State<'_, Turn>) -> Result<usize, String> {
+    let _turn = t.0.lock().await;
+    let first = s.newest() == 0;
+    let mut sum = 0;
+    let depth = s.get("feed_page");
+    for page in 1..=if first { FIRST_PAGES } else { MOST_PAGES } {
+        let (n, fresh) = feed_page(&app, page).await?;
+        sum += fresh;
+        if n == 0 {
+            s.set("feed_end", "1");
+            break;
+        }
+        if fresh < n {
+            if let Some(d) = depth {
+                s.set("feed_page", &d);
+            }
+            return Ok(sum);
+        }
+        // Until this joins the known part, older reading must continue from here, even after a failure.
+        s.set("feed_page", &page.to_string());
+    }
+    Ok(sum)
+}
+
+/// Reads further back. New works push old ones to later pages, so pages with nothing new are skipped.
+#[tauri::command]
+async fn older(app: AppHandle, s: State<'_, Store>, t: State<'_, Turn>) -> Result<usize, String> {
+    let _turn = t.0.lock().await;
+    let mut page: u32 = s.get("feed_page").and_then(|v| v.parse().ok()).unwrap_or(0);
+    for _ in 0..5 {
+        page += 1;
+        let (n, fresh) = feed_page(&app, page).await?;
+        if n == 0 {
+            s.set("feed_end", "1");
+            return Ok(0);
+        }
+        s.set("feed_page", &page.to_string());
+        if fresh > 0 {
+            return Ok(fresh);
+        }
+    }
+    Ok(0)
+}
+
+/// Reads bookmarks. A complete pass runs the first time, and when the count no longer matches (at most once a day).
+#[tauri::command]
+async fn sync_marks(app: AppHandle, s: State<'_, Store>, t: State<'_, Turn>) -> Result<(), String> {
+    let _turn = t.0.lock().await;
+    let uid = match s.get("uid") {
+        Some(u) => u,
+        None => {
+            let me = app.state::<Pipe>().me(&app).await?;
+            s.set_user(&me.uid);
+            me.uid
+        }
+    };
+    let mut full = s.get("marks_done").is_none();
+    loop {
+        let mut off = false;
+        for hidden in [false, true] {
+            let (mut seen, mut offset, mut total) = (HashSet::new(), 0, i64::MAX);
+            while (offset as i64) < total {
+                let path = format!("/ajax/user/{uid}/illusts/bookmarks?tag=&offset={offset}&limit=100&rest={}&lang=ja", if hidden { "hide" } else { "show" });
+                let b = app.state::<Pipe>().get(&app, &path, GAP).await?;
+                let list = b["works"].as_array().ok_or("changed")?;
+                total = b["total"].as_i64().unwrap_or(0);
+                let (ids, fresh) = s.put_marks(list, hidden).map_err(|e| e.to_string())?;
+                let n = ids.len();
+                seen.extend(ids);
+                offset += 100;
+                if full {
+                    let _ = app.emit("marks", json!({ "done": (offset as i64).min(total), "total": total }));
+                }
+                if list.is_empty() || (!full && fresh < n) {
+                    break;
+                }
+            }
+            if full && (offset as i64) >= total {
+                s.keep_marks(hidden, &seen).map_err(|e| e.to_string())?;
+            }
+            off |= s.mark_count(hidden) != total;
+        }
+        if full {
+            s.set("marks_done", "1");
+            s.set("marks_full_at", &now().to_string());
+            return Ok(());
+        }
+        let last: u64 = s.get("marks_full_at").and_then(|v| v.parse().ok()).unwrap_or(0);
+        if !off || now().saturating_sub(last) < 86400 {
+            return Ok(());
+        }
+        full = true;
+    }
+}
+
+/// One press, one bookmark on pixiv. Nothing in the app calls this on its own.
+#[tauri::command]
+async fn mark(app: AppHandle, s: State<'_, Store>, p: State<'_, Pipe>, id: i64, on: bool) -> Result<Option<i64>, String> {
+    let token = p.token(&app).await?;
+    if on {
+        let data = json!({ "illust_id": id.to_string(), "restrict": 0, "comment": "", "tags": [] }).to_string();
+        let b = p.post(&app, "/ajax/illusts/bookmarks/add", "application/json; charset=utf-8", &token, &data).await?;
+        let bid = store::id(&b["last_bookmark_id"]).ok_or("changed")?;
+        s.mark(id, Some(bid));
+        return Ok(Some(bid));
+    }
+    if let Some(bid) = s.bid(id) {
+        p.post(&app, "/ajax/illusts/bookmarks/delete", "application/x-www-form-urlencoded; charset=utf-8", &token, &format!("bookmark_id={bid}")).await?;
+        s.mark(id, None);
+    }
+    Ok(None)
+}
+
+#[tauri::command]
+fn star(s: State<Store>, id: i64, n: i64) {
+    s.star(id, n)
+}
+
+#[tauri::command]
+fn shelve(s: State<Store>, ids: Vec<i64>, by_hand: bool) -> Result<(), String> {
+    s.shelve(&ids, by_hand).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn unshelve(s: State<Store>, id: i64) {
+    s.unshelve(id)
+}
+
+/// The pictures of one work, asked for only when it is opened.
+#[tauri::command]
+async fn pages(app: AppHandle, p: State<'_, Pipe>, id: i64) -> Result<Value, String> {
+    let b = p.get(&app, &format!("/ajax/illust/{id}/pages?lang=ja"), 400).await?;
+    let l = b.as_array().ok_or("changed")?;
+    Ok(l.iter().map(|x| json!({ "url": x["urls"]["regular"], "w": x["width"], "h": x["height"] })).collect())
+}
+
+#[tauri::command]
+fn open_web(id: i64) -> Result<(), String> {
+    open::that_detached(format!("https://www.pixiv.net/artworks/{id}")).map_err(|e| e.to_string())
+}
+
+fn main() {
+    tauri::Builder::default()
+        .manage(Pipe::default())
+        .manage(Turn::default())
+        .register_asynchronous_uri_scheme_protocol("pximg", |ctx, req, done| {
+            let pics = ctx.app_handle().state::<Arc<img::Pictures>>().inner().clone();
+            let u = percent_encoding::percent_decode_str(req.uri().path().trim_start_matches('/')).decode_utf8_lossy().into_owned();
+            std::thread::spawn(move || {
+                let r = tauri::http::Response::builder();
+                done.respond(match pics.get(&u) {
+                    Ok((b, k)) => r.header("Content-Type", k).header("Cache-Control", "max-age=86400").body(b).unwrap(),
+                    Err(s) => r.status(s).body(vec![]).unwrap(),
+                })
+            });
+        })
+        .invoke_handler(tauri::generate_handler![load, save, sign_in, sync_feed, older, sync_marks, mark, star, shelve, unshelve, pages, open_web])
+        .setup(|app| {
+            let dir = app.path().app_local_data_dir()?;
+            std::fs::create_dir_all(&dir)?;
+            app.manage(Store::open(&dir.join("ledger.db"))?);
+            let pics = Arc::new(img::Pictures::new(dir.join("pictures")));
+            app.manage(pics.clone());
+            std::thread::spawn(move || pics.tidy());
+            WebviewWindowBuilder::new(app, "main", WebviewUrl::default())
+                .title("pixiv-client")
+                .inner_size(1280.0, 820.0)
+                .min_inner_size(520.0, 420.0)
+                .build()?
+                .on_window_event({
+                    let h = app.handle().clone();
+                    // The hidden pixiv window must not keep the app running.
+                    move |e| if let tauri::WindowEvent::Destroyed = e { h.exit(0) }
+                });
+            Ok(())
+        })
+        .run(tauri::generate_context!())
+        .expect("start");
+}

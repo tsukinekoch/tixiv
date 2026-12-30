@@ -1,0 +1,51 @@
+// Pure rules shared by the page and the tests.
+export const norm = s => String(s).normalize('NFKC').toLowerCase().trim();
+export const AI = 'AI生成';
+
+export function prepare(w) {
+  if (w.ai === 2 && !w.tags.some(t => norm(t) === norm(AI))) w.tags = [...w.tags, AI];
+  w.keys = w.tags.map(norm);
+  w.d = Date.parse(w.at) || 0;
+  w.r = w.w / w.h;
+  w.find = norm([w.t, w.u, ...w.tags].join('\n'));
+  return w;
+}
+export const defaults = () => ({ ext: [], users: [], tags: [], n: 0, sort: 'add', desc: true });
+export const matches = (w, e) => e.tags.some(t => w.keys.includes(norm(t)));
+export const blocker = s => {
+  const u = new Set(s.users.map(x => x.id)), t = new Set(s.tags.map(norm));
+  return w => u.has(w.uid) || w.keys.some(k => t.has(k));
+};
+export const SORT = {
+  add: ['追加した順', w => w.bid], date: ['投稿日', w => w.d], user: ['作者', w => w.u], title: ['タイトル', w => w.t], star: ['評価', w => w.star],
+};
+export function pick(works, s, v) {
+  const no = blocker(s), q = norm(v.q || '').split(/\s+/).filter(Boolean);
+  let a;
+  if (v.page === 'mark') {
+    const f = SORT[s.sort][1], dir = s.desc ? -1 : 1;
+    a = works.filter(w => w.bid != null && (!v.tag || w.keys.includes(norm(v.tag))));
+    a.sort((x, y) => { const p = f(x), o = f(y); return (typeof p === 'string' ? p.localeCompare(o, 'ja') : p - o) * dir || y.bid - x.bid; });
+  } else {
+    a = works.filter(w => !w.gone && !no(w) && (v.page === 'shelf' ? w.shelf === 0 : w.feed && (!v.ext || matches(w, v.ext))));
+  }
+  return q.length ? a.filter(w => q.every(x => w.find.includes(x))) : a;
+}
+// Same width for every work; each goes to the shortest column, left first on a tie.
+export const TALL = 2.6;
+export function place(list, width, n, meta, cut = -1) {
+  const gap = width < 500 ? 10 : 14, k = n || Math.max(2, Math.round(width / 220)), w = (width - gap * (k - 1)) / k, col = Array(k).fill(0);
+  let line = null;
+  const at = list.map((x, i) => {
+    if (i === cut && i > 0) { line = Math.max(...col) + 4; col.fill(line + 40); }
+    const low = Math.min(...col), c = col.findIndex(y => y - low < 2), h = Math.min(w / x.r, w * TALL), p = { x: c * (w + gap), y: col[c], w, h };
+    col[c] += h + meta;
+    return p;
+  });
+  return { at, line, height: Math.max(0, ...col), k };
+}
+// The list only names a small square. This is the uncropped picture of the same work.
+export function thumb(u) {
+  const m = /\/img\/((?:\d+\/){6}\d+(?:_p\d+)?)_(?:square|custom|master)1200\.jpg/.exec(u);
+  return m && u.startsWith('https://i.pximg.net/') ? `https://i.pximg.net/c/540x540_70/img-master/img/${m[1]}_master1200.jpg` : u;
+}

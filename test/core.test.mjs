@@ -1,0 +1,24 @@
+import test from 'node:test'; import assert from 'node:assert/strict';
+import { prepare, pick, defaults, place, thumb, matches, TALL } from '../ui/core.js';
+const w = (id, o = {}) => prepare({ id, k: 0, t: 't' + id, uid: 1, u: 'a', tags: ['猫'], w: 100, h: 100, n: 1, ai: 1, at: '2026-01-01T00:00:00+09:00', url: '', gone: false, feed: true, bid: null, star: 0, shelf: null, ...o });
+const ids = a => a.map(x => x.id);
+test('tags match across width and case', () => { assert.ok(matches(w(1, { tags: ['ＣＡＴ'] }), { tags: ['cat'] })); assert.ok(!matches(w(1, { tags: ['cats'] }), { tags: ['cat'] })); });
+test('AI flag acts as a tag', () => { const s = { ...defaults(), tags: ['AI生成'] }; assert.deepEqual(ids(pick([w(1, { ai: 2 }), w(2)], s, { page: 'new' })), [2]); });
+test('blocks hide the feed and shelf but never own bookmarks', () => {
+  const s = { ...defaults(), users: [{ id: 1, n: 'a' }] }, a = [w(1, { bid: 5, shelf: 0 })];
+  assert.equal(pick(a, s, { page: 'new' }).length + pick(a, s, { page: 'shelf' }).length, 0); assert.equal(pick(a, s, { page: 'mark' }).length, 1);
+});
+test('bookmark sorting', () => {
+  const a = [w(1, { bid: 10, star: 1, u: 'い' }), w(2, { bid: 30, star: 5, u: 'あ' }), w(3, { bid: 20, star: 1, u: 'う' }), w(4)], s = defaults(), q = { page: 'mark' };
+  assert.deepEqual(ids(pick(a, s, q)), [2, 3, 1]); assert.deepEqual(ids(pick(a, { ...s, sort: 'star' }, q)), [2, 3, 1]); assert.deepEqual(ids(pick(a, { ...s, sort: 'user', desc: false }, q)), [2, 1, 3]);
+});
+test('columns share one width, nothing overlaps, long strips are capped', () => {
+  const a = Array.from({ length: 80 }, (_, i) => w(i, { w: 100, h: 30 + (i * 97) % 300 })); a.push(w(99, { w: 100, h: 9000 }));
+  for (const n of [0, 1, 3, 10]) { const p = place(a, 1000, n, 66, 7); assert.equal(new Set(p.at.map(x => x.w)).size, 1);
+    p.at.forEach((x, i) => p.at.forEach((y, j) => { if (i < j && x.x === y.x) assert.ok(y.y >= x.y + x.h + 65.9); })); assert.ok(p.at.at(-1).h <= p.at[0].w * TALL + .01); assert.ok(p.at.slice(7).every(x => x.y > p.line)); }
+});
+test('thumbnails', () => {
+  assert.equal(thumb('https://i.pximg.net/c/250x250_80_a2/custom-thumb/img/2021/03/03/06/29/53/88179809_p0_custom1200.jpg'), 'https://i.pximg.net/c/540x540_70/img-master/img/2021/03/03/06/29/53/88179809_p0_master1200.jpg');
+  assert.equal(thumb('https://i.pximg.net/c/250x250_80_a2/img-master/img/2026/05/07/13/11/47/144478544_square1200.jpg'), 'https://i.pximg.net/c/540x540_70/img-master/img/2026/05/07/13/11/47/144478544_master1200.jpg');
+  assert.equal(thumb('https://s.pximg.net/common/x.png'), 'https://s.pximg.net/common/x.png');
+});

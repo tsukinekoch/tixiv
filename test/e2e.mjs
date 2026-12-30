@@ -2,7 +2,7 @@
 import { spawn } from 'node:child_process'; import fs from 'node:fs'; import assert from 'node:assert/strict';
 import { server, base, log, st, PORT } from './mock.mjs';
 const OUT = process.env.OUT || '/tmp/e2e', HOME = OUT + '/home'; fs.rmSync(OUT, { recursive: true, force: true }); fs.mkdirSync(HOME, { recursive: true });
-const app = new URL('../src-tauri/target/debug/pixiv-client', import.meta.url).pathname, zz = ms => new Promise(r => setTimeout(r, ms));
+const app = new URL('../src-tauri/target/debug/tixiv', import.meta.url).pathname, zz = ms => new Promise(r => setTimeout(r, ms));
 await new Promise(r => server.listen(PORT, '127.0.0.1', r));
 const env = { ...process.env, PC_BASE: base, XDG_DATA_HOME: HOME, TAURI_AUTOMATION: 'true', TAURI_WEBVIEW_AUTOMATION: 'true', no_proxy: '127.0.0.1', http_proxy: '', HTTP_PROXY: '' };
 const drv = spawn('WebKitWebDriver', ['--port=4555'], { env, stdio: ['ignore', 'ignore', fs.openSync(OUT + '/drv.log', 'w')] }); await zz(500);

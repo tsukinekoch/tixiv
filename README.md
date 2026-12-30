@@ -1,4 +1,4 @@
-# pixiv-client（仮の名前）
+# Tixiv
 
 A personal pixiv viewer for Windows (Tauri 2 + Rust, plain JS UI).
 
@@ -7,13 +7,17 @@ A personal pixiv viewer for Windows (Tauri 2 + Rust, plain JS UI).
 - `ui/core.js` holds the filter, sort and layout rules. `ui/app.js` is the screen.
 - Bookmarks on pixiv are only made or removed by a press. Bulk download is not implemented.
 
-Data lives in `%LOCALAPPDATA%\dev.tsukineko.pixiv-client`.
+Data lives in `%LOCALAPPDATA%\dev.tsukineko.pixiv-client` (the name the app had before 0.2.1, kept so nothing is lost).
 
-## Tests
-    node --test test/core.test.mjs
-    (cd src-tauri && cargo test)
-    (cd src-tauri && cargo build) && xvfb-run -a -s "-screen 0 1400x900x24" node test/e2e.mjs
+## Develop
+    scripts/setup-linux.sh   # once, on a fresh Ubuntu machine
+    scripts/test.sh          # every check
 
-## Windows build from Linux
+## Windows build
+Raise the version in `src-tauri/Cargo.toml` and `src-tauri/tauri.conf.json` and push to main, or run the `release` workflow by hand. The zip appears on the Releases page.
+
+From Linux: `scripts/setup-linux.sh --windows`, then
+
     cd src-tauri && cargo build --release --features custom-protocol --target x86_64-pc-windows-gnu
-Ship `WebView2Loader.dll` next to the exe.
+
+and ship `WebView2Loader.dll` next to the exe.

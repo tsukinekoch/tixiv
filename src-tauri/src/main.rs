@@ -239,7 +239,7 @@ fn main() {
             app.manage(pics.clone());
             std::thread::spawn(move || pics.tidy());
             WebviewWindowBuilder::new(app, "main", WebviewUrl::default())
-                .title("pixiv-client")
+                .title("Tixiv")
                 .inner_size(1280.0, 820.0)
                 .min_inner_size(520.0, 420.0)
                 .build()?

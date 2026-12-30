@@ -1,0 +1,56 @@
+# Builds the Windows app and puts the zip on the Releases page.
+# Runs when the version in tauri.conf.json changes on main, or by hand (which replaces the zip of the current version).
+name: release
+on:
+  push:
+    branches: [main]
+    paths: [src-tauri/tauri.conf.json]
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency: release
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: v
+        shell: bash
+        run: |
+          v=$(node -p "require('./src-tauri/tauri.conf.json').version")
+          echo "v=$v" >> "$GITHUB_OUTPUT"
+          grep -q "^version = \"$v\"" src-tauri/Cargo.toml || { echo "Cargo.toml and tauri.conf.json disagree on the version"; exit 1; }
+          if [ "$GITHUB_EVENT_NAME" = push ] && gh release view "v$v" >/dev/null 2>&1; then echo "skip=1" >> "$GITHUB_OUTPUT"; fi
+      - if: '!steps.v.outputs.skip'
+        uses: Swatinem/rust-cache@v2
+        with: { workspaces: src-tauri }
+      - if: '!steps.v.outputs.skip'
+        working-directory: src-tauri
+        run: cargo test --locked
+      - if: '!steps.v.outputs.skip'
+        working-directory: src-tauri
+        run: cargo build --locked --release --features custom-protocol
+      - if: '!steps.v.outputs.skip'
+        name: Start it once
+        shell: pwsh
+        run: |
+          $p = Start-Process src-tauri/target/release/tixiv.exe -PassThru
+          Start-Sleep 12
+          if ($p.HasExited) { throw "The app closed by itself with code $($p.ExitCode)" }
+          $p.Refresh(); "Window title: $($p.MainWindowTitle)"
+          if (-not $p.MainWindowTitle) { throw 'No window appeared' }
+          if (-not (Test-Path "$env:LOCALAPPDATA/dev.tsukineko.pixiv-client/ledger.db")) { throw 'No ledger was made' }
+          Stop-Process -Id $p.Id
+      - if: '!steps.v.outputs.skip'
+        shell: bash
+        run: |
+          v=${{ steps.v.outputs.v }}
+          mkdir -p out/Tixiv
+          cp src-tauri/target/release/tixiv.exe out/Tixiv/Tixiv.exe
+          cp ui/fonts/LICENSE out/Tixiv/font-license.txt
+          (cd out && 7z a -tzip "../Tixiv-$v-windows.zip" Tixiv >/dev/null)
+          gh release view "v$v" >/dev/null 2>&1 || gh release create "v$v" --target "$GITHUB_SHA" --title "v$v" --notes "Unzip and run Tixiv.exe."
+          gh release upload "v$v" "Tixiv-$v-windows.zip" --clobber

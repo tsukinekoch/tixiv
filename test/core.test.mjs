@@ -3,6 +3,10 @@ import { prepare, pick, defaults, place, thumb, matches, TALL } from '../ui/core
 const w = (id, o = {}) => prepare({ id, k: 0, t: 't' + id, uid: 1, u: 'a', tags: ['猫'], w: 100, h: 100, n: 1, ai: 1, at: '2026-01-01T00:00:00+09:00', url: '', gone: false, feed: true, bid: null, star: 0, shelf: null, ...o });
 const ids = a => a.map(x => x.id);
 test('tags match across width and case', () => { assert.ok(matches(w(1, { tags: ['ＣＡＴ'] }), { tags: ['cat'] })); assert.ok(!matches(w(1, { tags: ['cats'] }), { tags: ['cat'], exact: true })); });
+test('any word, or every word', () => {
+  const a = [w(1, { tags: ['黒猫', '夜景'] }), w(2, { tags: ['猫'] }), w(3, { tags: ['夜景'] })], f = o => ids(pick(a, defaults(), { page: 'new', ext: { tags: ['猫', '夜景'], ...o } }));
+  assert.deepEqual(f({}), [1, 2, 3]); assert.deepEqual(f({ all: true }), [1]); assert.deepEqual(f({ all: true, exact: true }), []);
+});
 test('tabs find part of a tag, blocks do not', () => {
   const a = [w(1, { tags: ['黒猫'] }), w(2, { tags: ['猫'] }), w(3, { tags: ['犬'] })], s = defaults();
   assert.deepEqual(ids(pick(a, s, { page: 'new', ext: { tags: ['猫'] } })), [1, 2]); assert.deepEqual(ids(pick(a, s, { page: 'new', ext: { tags: ['猫'], exact: true } })), [2]);

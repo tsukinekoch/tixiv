@@ -11,8 +11,9 @@ export function prepare(w) {
   return w;
 }
 export const defaults = () => ({ past: [], target: 's_tag', old: false, mode: 'all', ext: [], users: [], tags: [], n: 0, sort: 'add', desc: true });
-// A tab finds its words anywhere inside a tag unless it is set to exact. Blocks are always exact, so they never hide too much.
-export const matches = (w, e) => e.tags.some(t => { const n = norm(t); return n && w.keys.some(k => e.exact ? k === n : k.includes(n)); });
+// A tab takes works with any of its words, or only those with every one when `all` is on.
+// It finds the words anywhere inside a tag unless it is set to exact. Blocks are always exact, so they never hide too much.
+export const matches = (w, e) => e.tags.length > 0 && e.tags[e.all ? 'every' : 'some'](t => { const n = norm(t); return n && w.keys.some(k => e.exact ? k === n : k.includes(n)); });
 export const blocker = s => {
   const u = new Set(s.users.map(x => x.id)), t = new Set(s.tags.map(norm));
   return w => u.has(w.uid) || w.keys.some(k => t.has(k));

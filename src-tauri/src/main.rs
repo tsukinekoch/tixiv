@@ -42,7 +42,7 @@ async fn sign_in(app: AppHandle, p: State<'_, Pipe>) -> Result<(), String> {
 async fn feed_page(app: &AppHandle, page: u32) -> Result<(usize, usize), String> {
     let b = app.state::<Pipe>().get(app, &format!("/ajax/follow_latest/illust?p={page}&tag=&mode=all&lang=ja"), GAP).await?;
     let list = b["thumbnails"]["illust"].as_array().ok_or("changed")?;
-    let (ids, fresh) = app.state::<Store>().put(list, true).map_err(|e| e.to_string())?;
+    let (ids, fresh) = app.state::<Store>().put(list, store::From::Feed).map_err(|e| e.to_string())?;
     Ok((ids.len(), fresh))
 }
 
@@ -184,6 +184,32 @@ async fn pages(app: AppHandle, p: State<'_, Pipe>, id: i64) -> Result<Value, Str
     Ok(l.iter().map(|x| json!({ "url": x["urls"]["regular"], "w": x["width"], "h": x["height"] })).collect())
 }
 
+/// One page of pixiv's own search.
+#[tauri::command]
+async fn search(app: AppHandle, s: State<'_, Store>, p: State<'_, Pipe>, word: String, target: String, old: bool, mode: String, no_ai: bool, page: u32) -> Result<Value, String> {
+    if !matches!(target.as_str(), "s_tag" | "s_tag_full" | "s_tc" | "s_tag_tc") || !matches!(mode.as_str(), "all" | "safe" | "r18") {
+        return Err("refused".into());
+    }
+    let w = percent_encoding::utf8_percent_encode(&word, percent_encoding::NON_ALPHANUMERIC);
+    let path = format!("/ajax/search/artworks/{w}?q={w}&p={page}&s_mode={target}&mode={mode}{}{}&lang=ja", if old { "&order=date" } else { "" }, if no_ai { "&ai_type=1" } else { "" });
+    let b = p.get(&app, &path, GAP).await?;
+    let list = b["illustManga"]["data"].as_array().ok_or("changed")?;
+    let (ids, _) = s.put(list, store::From::Search).map_err(|e| e.to_string())?;
+    Ok(json!({ "works": s.some(&ids).map_err(|e| e.to_string())?, "ids": ids, "total": b["illustManga"]["total"].as_i64().unwrap_or(0) }))
+}
+
+/// Frames of an animated work. Its archive is on disk before this returns, so frames come up at once.
+#[tauri::command]
+async fn ugoira(app: AppHandle, p: State<'_, Pipe>, pics: State<'_, Arc<img::Pictures>>, id: i64) -> Result<Value, String> {
+    let b = p.get(&app, &format!("/ajax/illust/{id}/ugoira_meta?lang=ja"), 400).await?;
+    let src = b["src"].as_str().ok_or("changed")?.to_string();
+    let frames: Vec<Value> = b["frames"].as_array().ok_or("changed")?.iter()
+        .filter_map(|f| Some(json!({ "url": format!("{src}!{}", f["file"].as_str()?), "ms": f["delay"].as_u64()?.max(10) }))).collect();
+    let pics = pics.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || pics.get(&src)).await.map_err(|e| e.to_string())?.map_err(|_| "net")?;
+    Ok(json!(frames))
+}
+
 #[tauri::command]
 fn open_web(id: i64) -> Result<(), String> {
     open::that_detached(format!("https://www.pixiv.net/artworks/{id}")).map_err(|e| e.to_string())
@@ -204,7 +230,7 @@ fn main() {
                 })
             });
         })
-        .invoke_handler(tauri::generate_handler![load, save, sign_in, sync_feed, older, sync_marks, mark, star, shelve, unshelve, pages, open_web])
+        .invoke_handler(tauri::generate_handler![load, save, sign_in, sync_feed, older, sync_marks, mark, star, shelve, unshelve, pages, search, ugoira, open_web])
         .setup(|app| {
             let dir = app.path().app_local_data_dir()?;
             std::fs::create_dir_all(&dir)?;

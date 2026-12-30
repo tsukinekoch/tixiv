@@ -6,6 +6,14 @@ use std::sync::Mutex;
 
 pub struct Store(Mutex<Connection>);
 
+/// Which kind of list the works came from.
+#[derive(Clone, Copy, PartialEq)]
+pub enum From {
+    Feed,
+    Search,
+    Marks,
+}
+
 /// pixiv sends ids as text for normal works and as numbers for removed ones.
 pub fn id(v: &Value) -> Option<i64> {
     v.as_i64().or_else(|| v.as_str()?.parse().ok())
@@ -49,7 +57,7 @@ impl Store {
     }
 
     /// Saves one listing. Returns the ids that were usable, in order.
-    pub fn put(&self, works: &[Value], feed: bool) -> rusqlite::Result<(Vec<i64>, usize)> {
+    pub fn put(&self, works: &[Value], from: From) -> rusqlite::Result<(Vec<i64>, usize)> {
         let mut c = self.0.lock().unwrap();
         let t = c.transaction()?;
         let (mut ids, mut fresh) = (vec![], 0);
@@ -73,9 +81,11 @@ impl Store {
                     ],
                 )?;
             }
-            if feed {
+            if from == From::Feed {
                 fresh += t.execute("INSERT OR IGNORE INTO feed VALUES(?)", [i])?;
-                // The feed also says whether each work is bookmarked right now.
+            }
+            if from != From::Marks {
+                // These lists also say whether each work is bookmarked right now.
                 match id(&w["bookmarkData"]["id"]) {
                     Some(b) => drop(t.execute("INSERT OR REPLACE INTO marks VALUES(?,?,?)", params![i, b, w["bookmarkData"]["private"].as_bool().unwrap_or(false)])?),
                     None if w.get("bookmarkData").is_some() => drop(t.execute("DELETE FROM marks WHERE id=?", [i])?),
@@ -90,7 +100,7 @@ impl Store {
 
     /// Records one page of the bookmark list. Returns the ids and how many were new.
     pub fn put_marks(&self, works: &[Value], hidden: bool) -> rusqlite::Result<(Vec<i64>, usize)> {
-        let (ids, _) = self.put(works, false)?;
+        let (ids, _) = self.put(works, From::Marks)?;
         let c = self.0.lock().unwrap();
         let mut fresh = 0;
         for w in works {
@@ -149,13 +159,22 @@ impl Store {
     }
 
     pub fn dump(&self) -> rusqlite::Result<Value> {
+        self.rows(None)
+    }
+
+    pub fn some(&self, ids: &[i64]) -> rusqlite::Result<Value> {
+        self.rows(Some(json!(ids).to_string()))
+    }
+
+    fn rows(&self, only: Option<String>) -> rusqlite::Result<Value> {
         let c = self.0.lock().unwrap();
         let mut q = c.prepare(
             "SELECT w.id,kind,title,uid,uname,tags,w,h,pages,ai,at,url,gone,f.id IS NOT NULL,m.bid,IFNULL(s.n,0),b.removed
              FROM works w LEFT JOIN feed f ON f.id=w.id LEFT JOIN marks m ON m.id=w.id LEFT JOIN stars s ON s.id=w.id LEFT JOIN shelf b ON b.id=w.id
+             WHERE ?1 IS NULL OR w.id IN (SELECT value FROM json_each(?1))
              ORDER BY w.id DESC",
         )?;
-        let rows = q.query_map([], |r| {
+        let rows = q.query_map([only], |r| {
             let tags: String = r.get(5)?;
             Ok(json!({
                 "id": r.get::<_, i64>(0)?, "k": r.get::<_, i64>(1)?, "t": r.get::<_, String>(2)?, "uid": r.get::<_, i64>(3)?, "u": r.get::<_, String>(4)?,
@@ -193,15 +212,15 @@ mod tests {
     #[test]
     fn feed_follows_bookmarks_made_elsewhere() {
         let s = s();
-        assert_eq!(s.put(&[w(1, json!({"id": "7", "private": true}))], true).unwrap().1, 1);
+        assert_eq!(s.put(&[w(1, json!({"id": "7", "private": true}))], From::Feed).unwrap().1, 1);
         assert_eq!(s.bid(1), Some(7));
-        assert_eq!(s.put(&[w(1, Value::Null)], true).unwrap().1, 0);
+        assert_eq!(s.put(&[w(1, Value::Null)], From::Feed).unwrap().1, 0);
         assert_eq!(s.bid(1), None);
     }
     #[test]
     fn shelf_respects_removal_and_account_change() {
         let s = s();
-        s.put(&[w(1, Value::Null)], true).unwrap();
+        s.put(&[w(1, Value::Null)], From::Feed).unwrap();
         s.shelve(&[1], false).unwrap();
         s.unshelve(1);
         s.shelve(&[1], false).unwrap();
@@ -214,6 +233,14 @@ mod tests {
         s.set_user("2");
         let d = s.dump().unwrap();
         assert!(d[0]["bid"].is_null() && d[0]["feed"] == false && d[0]["star"] == 4);
+    }
+    #[test]
+    fn search_results_stay_out_of_the_feed() {
+        let s = s();
+        s.put(&[w(1, json!({"id": "7"})), w(2, Value::Null)], From::Search).unwrap();
+        assert_eq!((s.newest(), s.bid(1)), (0, Some(7)));
+        let d = s.some(&[2]).unwrap();
+        assert_eq!((d.as_array().unwrap().len(), d[0]["id"].as_i64(), d[0]["feed"].as_bool()), (1, Some(2), Some(false)));
     }
     #[test]
     fn full_pass_drops_only_its_own_side() {

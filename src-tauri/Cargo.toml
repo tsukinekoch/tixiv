@@ -1,6 +1,6 @@
 [package]
 name = "pixiv-client"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2021"
 
 [build-dependencies]
@@ -17,6 +17,7 @@ regex = { version = "1", default-features = false, features = ["std", "perf"] }
 percent-encoding = "2"
 url = "2"
 open = "5"
+zip = { version = "9.10.1", default-features = false, features = ["deflate"] }
 
 [features]
 custom-protocol = ["tauri/custom-protocol"]

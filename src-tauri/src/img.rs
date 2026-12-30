@@ -7,6 +7,8 @@ use std::sync::{Condvar, Mutex};
 use std::time::{Duration, SystemTime};
 
 const ROOM: u64 = 1024 * 1024 * 1024;
+/// Largest single download.
+const MOST: u64 = 200 << 20;
 const AT_ONCE: usize = 5;
 
 pub struct Pictures {
@@ -29,6 +31,7 @@ fn kind(b: &[u8]) -> Option<&'static str> {
         [0xff, 0xd8, ..] => Some("image/jpeg"),
         [0x89, b'P', b'N', b'G', ..] => Some("image/png"),
         [b'G', b'I', b'F', ..] => Some("image/gif"),
+        [b'P', b'K', 3, 4, ..] => Some("application/zip"),
         [b'R', b'I', b'F', b'F', _, _, _, _, b'W', b'E', b'B', b'P', ..] => Some("image/webp"),
         _ => None,
     }
@@ -51,6 +54,10 @@ impl Pictures {
         if !allowed(u) || u.len() > 220 {
             return Err(400);
         }
+        // "archive.zip!000001.jpg" is one frame of an animated work.
+        if let Some((zip, frame)) = u.split_once('!') {
+            return self.frame(zip, frame);
+        }
         let f = self.file(u);
         if let Some(r) = read(&f) {
             return Ok(r);
@@ -67,13 +74,31 @@ impl Pictures {
         r
     }
 
+    fn frame(&self, zip: &str, name: &str) -> Result<(Vec<u8>, &'static str), u16> {
+        let f = self.file(zip);
+        if !f.is_file() {
+            self.get(zip)?;
+        }
+        let one = || {
+            let mut z = zip::ZipArchive::new(std::io::BufReader::new(fs::File::open(&f).ok()?)).ok()?;
+            let mut b = vec![];
+            z.by_name(name).ok()?.take(40 << 20).read_to_end(&mut b).ok()?;
+            let k = kind(&b).filter(|k| k.starts_with("image/"))?;
+            Some((b, k))
+        };
+        one().ok_or(404)
+    }
+
     fn fetch(&self, u: &str, f: &Path) -> Result<(Vec<u8>, &'static str), u16> {
         let mut r = self.agent.get(u).header("Referer", "https://www.pixiv.net/").call().map_err(|e| match e {
             ureq::Error::StatusCode(s) => s,
             _ => 502,
         })?;
         let mut b = vec![];
-        r.body_mut().as_reader().take(80 << 20).read_to_end(&mut b).map_err(|_| 502u16)?;
+        r.body_mut().as_reader().take(MOST + 1).read_to_end(&mut b).map_err(|_| 502u16)?;
+        if b.len() as u64 > MOST {
+            return Err(413);
+        }
         let k = kind(&b).ok_or(502u16)?;
         let part = f.with_extension(format!("{:?}.part", std::thread::current().id()).replace(['(', ')'], ""));
         if fs::write(&part, &b).is_ok() {

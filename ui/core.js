@@ -10,7 +10,7 @@ export function prepare(w) {
   w.find = norm([w.t, w.u, ...w.tags].join('\n'));
   return w;
 }
-export const defaults = () => ({ ext: [], users: [], tags: [], n: 0, sort: 'add', desc: true });
+export const defaults = () => ({ past: [], target: 's_tag', old: false, mode: 'all', ext: [], users: [], tags: [], n: 0, sort: 'add', desc: true });
 export const matches = (w, e) => e.tags.some(t => w.keys.includes(norm(t)));
 export const blocker = s => {
   const u = new Set(s.users.map(x => x.id)), t = new Set(s.tags.map(norm));
@@ -19,9 +19,12 @@ export const blocker = s => {
 export const SORT = {
   add: ['追加した順', w => w.bid], date: ['投稿日', w => w.d], user: ['作者', w => w.u], title: ['タイトル', w => w.t], star: ['評価', w => w.star],
 };
+export const FIND = { s_tag: 'タグ', s_tag_full: 'タグと完全一致', s_tc: 'タイトル・説明', s_tag_tc: 'すべて' };
+export const AGE = { all: '全年齢とR-18', safe: '全年齢', r18: 'R-18' };
 export function pick(works, s, v) {
   const no = blocker(s), q = norm(v.q || '').split(/\s+/).filter(Boolean);
   let a;
+  if (v.page === 'find') return works.filter(w => !w.gone && !no(w));
   if (v.page === 'mark') {
     const f = SORT[s.sort][1], dir = s.desc ? -1 : 1;
     a = works.filter(w => w.bid != null && (!v.tag || w.keys.includes(norm(v.tag))));

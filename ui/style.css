@@ -79,6 +79,11 @@ input[type=range]{accent-color:var(--ac);width:110px}
 .hello{height:100%;display:grid;place-items:center}.hello .pri{height:46px;padding:0 28px;font-size:16px}
 .more{display:flex;margin:24px auto 0}
 .act .pri,.act .tool{justify-content:center;text-align:center;width:100%}
-.spin svg{animation:sp 1s linear infinite}@keyframes sp{to{transform:rotate(360deg)}}
+.tool.spin:not(.more) svg{animation:sp 1s linear infinite}@keyframes sp{to{transform:rotate(360deg)}}
 body{user-select:none}#big aside h2,#big aside>button{user-select:text}
 nav small{min-height:18px;font-variant-numeric:tabular-nums}
+.wide{flex:1 1 260px;width:auto}.bar h1{white-space:nowrap}.wide~.num input{width:80px}
+.two{padding:0;gap:0}.two button{height:100%;padding:0 4px 0 10px}.two button+button{padding:0 8px 0 4px}.two[aria-current]{background:var(--sel);border-color:var(--sel);font-weight:700}
+.sum{margin-inline-start:auto;color:var(--sub);font-variant-numeric:tabular-nums}
+.more{align-items:center}.more.spin{opacity:.6}
+.roll canvas{max-width:100%;height:auto;flex:none;margin-block:auto;max-height:100%;object-fit:contain;cursor:pointer}

@@ -2,6 +2,7 @@
 mod img;
 mod pipe;
 mod store;
+mod update;
 
 use pipe::Pipe;
 use serde_json::{json, Value};
@@ -25,7 +26,7 @@ fn now() -> u64 {
 
 #[tauri::command]
 async fn load(s: State<'_, Store>) -> Result<Value, String> {
-    Ok(json!({ "works": s.dump().map_err(|e| e.to_string())?, "settings": s.get("settings").and_then(|v| serde_json::from_str::<Value>(&v).ok()),
+    Ok(json!({ "works": s.dump().map_err(|e| e.to_string())?, "folders": s.folders().map_err(|e| e.to_string())?, "settings": s.get("settings").and_then(|v| serde_json::from_str::<Value>(&v).ok()),
         "uid": s.get("uid"), "newest": s.newest(), "end": s.get("feed_end").is_some() }))
 }
 
@@ -167,8 +168,18 @@ fn star(s: State<Store>, id: i64, n: i64) {
 }
 
 #[tauri::command]
-fn shelve(s: State<Store>, ids: Vec<i64>, by_hand: bool) -> Result<(), String> {
-    s.shelve(&ids, by_hand).map_err(|e| e.to_string())
+fn shelve(s: State<Store>, ids: Vec<i64>, by_hand: bool, folder: Option<i64>) -> Result<(), String> {
+    s.shelve(&ids, by_hand, folder).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn folder(s: State<Store>, id: Option<i64>, parent: i64, name: String) -> Result<Option<i64>, String> {
+    s.folder(id, parent, &name).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn drop_folder(s: State<Store>, id: i64) -> Result<(), String> {
+    s.drop_folder(id).map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -215,6 +226,25 @@ fn open_web(id: i64) -> Result<(), String> {
     open::that_detached(format!("https://www.pixiv.net/artworks/{id}")).map_err(|e| e.to_string())
 }
 
+#[tauri::command]
+async fn newer() -> Option<String> {
+    tauri::async_runtime::spawn_blocking(|| {
+        update::clean();
+        update::newer()
+    }).await.ok().flatten()
+}
+
+/// Swaps the exe and starts the new one. Runs only on a press.
+#[tauri::command]
+async fn update(app: AppHandle, version: String) -> Result<(), String> {
+    let h = app.clone();
+    tauri::async_runtime::spawn_blocking(move || update::install(&version, |done, all| {
+        let _ = h.emit("update", (done * 100).checked_div(all).unwrap_or(0));
+    })).await.map_err(|e| e.to_string())??;
+    app.exit(0);
+    Ok(())
+}
+
 /// Unpacks the carried WebView2 loader and loads it before anything asks for it (GNU build only, see scripts/build-windows.sh).
 #[cfg(all(windows, target_env = "gnu"))]
 fn carry_loader() {
@@ -237,6 +267,7 @@ fn carry_loader() {
 fn main() {
     #[cfg(all(windows, target_env = "gnu"))]
     carry_loader();
+    update::arguments();
     tauri::Builder::default()
         .manage(Pipe::default())
         .manage(Turn::default())
@@ -251,7 +282,7 @@ fn main() {
                 })
             });
         })
-        .invoke_handler(tauri::generate_handler![load, save, sign_in, sync_feed, older, sync_marks, mark, star, shelve, unshelve, pages, search, ugoira, open_web])
+        .invoke_handler(tauri::generate_handler![load, save, sign_in, sync_feed, older, sync_marks, mark, star, shelve, unshelve, folder, drop_folder, pages, search, ugoira, open_web, newer, update])
         .setup(|app| {
             let dir = app.path().app_local_data_dir()?;
             std::fs::create_dir_all(&dir)?;
@@ -263,6 +294,8 @@ fn main() {
                 .title("Tixiv")
                 .inner_size(1280.0, 820.0)
                 .min_inner_size(520.0, 420.0)
+                // Lets the page receive its own drags on Windows.
+                .disable_drag_drop_handler()
                 .build()?
                 .on_window_event({
                     let h = app.handle().clone();

@@ -23,6 +23,17 @@ export const SORT = {
 };
 export const FIND = { s_tag: 'タグ', s_tag_full: 'タグと完全一致', s_tc: 'タイトル・説明', s_tag_tc: 'すべて' };
 export const AGE = { all: '全年齢とR-18', safe: '全年齢', r18: 'R-18' };
+// Folders of the shelf. 0 is the shelf itself.
+const byName = (a, b) => a.n.localeCompare(b.n, 'ja', { numeric: true }) || a.id - b.id;
+export const inside = (folders, up) => folders.filter(f => f.up === up).sort(byName);
+export const tree = (folders, up = 0, deep = 0) => inside(folders, up).flatMap(f => [{ ...f, deep }, ...tree(folders, f.id, deep + 1)]);
+export const under = (folders, id) => new Set([id, ...tree(folders, id).map(f => f.id)]);
+export const path = (folders, id) => { const p = []; for (let f; (f = folders.find(x => x.id === id)); id = f.up) p.unshift(f); return p; };
+export function freeName(folders, up, name, self) {
+  const used = new Set(folders.filter(f => f.up === up && f.id !== self).map(f => norm(f.n)));
+  let n = name, i = 2; while (used.has(norm(n))) n = `${name} (${i++})`;
+  return n;
+}
 export function pick(works, s, v) {
   const no = blocker(s), q = norm(v.q || '').split(/\s+/).filter(Boolean);
   let a;
@@ -32,7 +43,7 @@ export function pick(works, s, v) {
     a = works.filter(w => w.bid != null && (!v.tag || w.keys.includes(norm(v.tag))));
     a.sort((x, y) => { const p = f(x), o = f(y); return (typeof p === 'string' ? p.localeCompare(o, 'ja') : p - o) * dir || y.bid - x.bid; });
   } else {
-    a = works.filter(w => !w.gone && !no(w) && (v.page === 'shelf' ? w.shelf === 0 : w.feed && (!v.ext || matches(w, v.ext))));
+    a = works.filter(w => !w.gone && !no(w) && (v.page === 'shelf' ? w.shelf === 0 && (!v.dirs || v.dirs.has(w.dir || 0)) : w.feed && (!v.ext || matches(w, v.ext))));
   }
   return q.length ? a.filter(w => q.every(x => w.find.includes(x))) : a;
 }

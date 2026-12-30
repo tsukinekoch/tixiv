@@ -1,5 +1,5 @@
 import test from 'node:test'; import assert from 'node:assert/strict';
-import { prepare, pick, defaults, place, thumb, matches, TALL } from '../ui/core.js';
+import { prepare, pick, defaults, place, thumb, matches, TALL, tree, under, path, freeName } from '../ui/core.js';
 const w = (id, o = {}) => prepare({ id, k: 0, t: 't' + id, uid: 1, u: 'a', tags: ['猫'], w: 100, h: 100, n: 1, ai: 1, at: '2026-01-01T00:00:00+09:00', url: '', gone: false, feed: true, bid: null, star: 0, shelf: null, ...o });
 const ids = a => a.map(x => x.id);
 test('tags match across width and case', () => { assert.ok(matches(w(1, { tags: ['ＣＡＴ'] }), { tags: ['cat'] })); assert.ok(!matches(w(1, { tags: ['cats'] }), { tags: ['cat'], exact: true })); });
@@ -20,6 +20,11 @@ test('blocks hide the feed and shelf but never own bookmarks', () => {
 test('bookmark sorting', () => {
   const a = [w(1, { bid: 10, star: 1, u: 'い' }), w(2, { bid: 30, star: 5, u: 'あ' }), w(3, { bid: 20, star: 1, u: 'う' }), w(4)], s = defaults(), q = { page: 'mark' };
   assert.deepEqual(ids(pick(a, s, q)), [2, 3, 1]); assert.deepEqual(ids(pick(a, { ...s, sort: 'star' }, q)), [2, 3, 1]); assert.deepEqual(ids(pick(a, { ...s, sort: 'user', desc: false }, q)), [2, 1, 3]);
+});
+test('folders', () => {
+  const f = [{ id: 1, up: 0, n: '夜 10' }, { id: 2, up: 0, n: '夜 2' }, { id: 3, up: 1, n: '海' }, { id: 4, up: 3, n: '船' }];
+  assert.deepEqual(tree(f).map(x => [x.id, x.deep]), [[2, 0], [1, 0], [3, 1], [4, 2]]); assert.deepEqual([...under(f, 1)], [1, 3, 4]); assert.deepEqual(path(f, 4).map(x => x.id), [1, 3, 4]);
+  assert.equal(freeName(f, 0, '夜 2'), '夜 2 (2)'); assert.equal(freeName(f, 0, '夜 2', 2), '夜 2'); assert.equal(freeName(f, 1, '夜 2'), '夜 2');
 });
 test('columns share one width, nothing overlaps, long strips are capped', () => {
   const a = Array.from({ length: 80 }, (_, i) => w(i, { w: 100, h: 30 + (i * 97) % 300 })); a.push(w(99, { w: 100, h: 9000 }));

@@ -48,11 +48,17 @@ jobs:
           $p.Refresh(); "Window title: $($p.MainWindowTitle)"
           if (-not $p.MainWindowTitle) { throw 'No window appeared' }
           if (-not (Test-Path "$env:LOCALAPPDATA/dev.tsukineko.pixiv-client/ledger.db")) { throw 'No ledger was made' }
+          # What an update relies on: the new exe answers for itself, and a running exe can step aside.
+          $t = Start-Process "$d/Tixiv.exe" -ArgumentList '--can-start' -PassThru -Wait
+          if ($t.ExitCode -ne 42) { throw "--can-start answered $($t.ExitCode)" }
+          Rename-Item "$d/Tixiv.exe" 'Tixiv.old.exe'
           Stop-Process -Id $p.Id
       - if: '!steps.v.outputs.skip'
         shell: bash
         run: |
           v=${{ steps.v.outputs.v }}
           mkdir -p out && cp src-tauri/target/release/tixiv.exe out/Tixiv.exe
-          gh release view "v$v" >/dev/null 2>&1 || gh release create "v$v" --target "$GITHUB_SHA" --title "Tixiv $v" --notes "Download Tixiv.exe and open it. Nothing to install."
-          gh release upload "v$v" out/Tixiv.exe --clobber
+          # The app checks its download against this before it swaps itself.
+          (cd out && sha256sum Tixiv.exe > Tixiv.exe.sha256)
+          if gh release view "v$v" >/dev/null 2>&1; then gh release upload "v$v" out/* --clobber
+          else gh release create "v$v" out/* --target "$GITHUB_SHA" --title "Tixiv $v" --notes "Download Tixiv.exe and open it. Nothing to install."; fi

@@ -1,7 +1,8 @@
-import { FIND, AGE, AI, defaults, matches, blocker, pick, place, prepare, thumb, norm, SORT } from './core.js';
+import { FIND, AGE, AI, defaults, matches, blocker, pick, place, prepare, thumb, norm, SORT, inside, tree, under, path, freeName } from './core.js';
 const { invoke, convertFileSrc } = window.__TAURI__.core, { listen } = window.__TAURI__.event;
 const $ = s => document.querySelector(s), esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt()};`);
 const P = {
+  dir: '<path d="M3.500 6.500h6l2 2.500h9v10h-17Z"/>',
   new: '<path d="M4 6h16M4 12h16M4 18h10"/>', shelf: '<path d="M4 4v16h16V4M4 12h16M8 12V7M12 12V5M16 12V8"/>',
   heart: '<path d="M12 20S4 15 4 9a4 4 0 0 1 8-1.5A4 4 0 0 1 20 9c0 6-8 11-8 11Z"/>', block: '<circle cx="12" cy="12" r="8"/><path d="m6.5 6.5 11 11"/>',
   find: '<circle cx="11" cy="11" r="6"/><path d="m16 16 4 4"/>', plus: '<path d="M12 5v14M5 12h14"/>', x: '<path d="m6 6 12 12M18 6 6 18"/>', down: '<path d="m7 10 5 5 5-5"/>',
@@ -11,17 +12,19 @@ const P = {
 const ic = n => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${P[n]}</svg>`;
 const SAY = {
   login: 'pixivへのログインが必要', busy: 'pixivから待つように返された。10分後に再開できる', net: 'pixivにつながらなかった', refused: 'pixivに断られた', gone: '作品が見つからない', changed: 'pixivの作りが変わったため読めない',
+  place: 'Tixiv.exeのある場所に書き込めず、更新できなかった', broken: '落としたファイルが壊れていたため、更新しなかった', start: '新しい版が動かなかったため、元のまま',
 };
 const say = e => SAY[e] || `うまくいかなかった（${e}）`;
-let S = defaults(), works = [], byId = new Map(), uid = null, seenTo = 0, ended = false, busy = '', note = '';
+let S = defaults(), works = [], byId = new Map(), uid = null, seenTo = 0, ended = false, busy = '', note = '', newer = null, got = null;
 let seeking = false, res = null;   // the search on screen: { word, ids, total, page, end }
-const v = { page: 'new', ex: 0, q: '', tag: null };
+let folders = [], sel = new Set(), anchor = null, drag = null;   // the shelf
+const v = { dir: 0, page: 'new', ex: 0, q: '', tag: null };
 let list = [], spots = { at: [] }, cur = null, undo = null, tm;
 
 const save = () => invoke('save', { settings: S });
 async function reload() {
   const d = await invoke('load');
-  works = d.works.map(prepare); byId = new Map(works.map(w => [w.id, w])); uid = d.uid; ended = d.end;
+  works = d.works.map(prepare); byId = new Map(works.map(w => [w.id, w])); uid = d.uid; ended = d.end; folders = d.folders; if (!folders.some(f => f.id === v.dir)) v.dir = 0;
   if (d.settings) S = { ...S, ...d.settings };
   return d;
 }
@@ -37,7 +40,7 @@ const card = w => `<div class="shot"><button class="pic" data-a="open" aria-labe
 
 const NAV = [['new', '新着', 'new'], ['find', '検索', 'world'], ['shelf', '棚', 'shelf'], ['mark', 'ブックマーク', 'heart'], ['block', 'ブロック', 'block']];
 function nav() {
-  $('#nav').innerHTML = NAV.map(([k, t, i]) => `<button data-p="${k}" ${k === v.page ? 'aria-current="page"' : ''}>${ic(i)}${t}<b>${k === 'new' ? fresh() || '' : ''}</b></button>`).join('') + `<small>${esc(note)}</small>`;
+  $('#nav').innerHTML = NAV.map(([k, t, i]) => `<button data-p="${k}" ${k === v.page ? 'aria-current="page"' : ''}>${ic(i)}${t}<b>${k === 'new' ? fresh() || '' : ''}</b></button>`).join('') + `<small>${esc(note)}</small>` + (newer ? `<button class="upd" data-a="update" ${got == null ? '' : 'disabled'}>${ic('sync')}${got == null ? `${esc(newer)}に更新` : `更新中 ${got}%`}</button>` : '');
 }
 const across = () => `<label class="num">横<input type="range" id="num" min="0" max="10" value="${S.n}" aria-valuetext="${S.n || '自動'}"><output>${S.n || '自動'}</output></label>`;
 function head() {
@@ -53,8 +56,9 @@ function head() {
   if (p === 'new') {
     s = `<div class="tabs" role="tablist"><button role="tab" data-e="0" aria-selected="${!v.ex}">すべて</button>${S.ext.map((e, i) => `<button role="tab" data-e="${i + 1}" aria-selected="${v.ex === i + 1}">${esc(e.n)}<b>${fresh(e) || ''}</b></button>`).join('')}<button data-a="newex" aria-label="抽出を追加">${ic('plus')}</button></div>`;
     const e = ext();
-    if (e) s += `<div class="rule">${e.tags.map(t => `<button class="chip" data-a="untag" data-t="${esc(t)}" aria-label="${esc(t)}を外す">${esc(t)}${ic('x')}</button>`).join('')}<button class="chip" data-a="addtag" aria-label="タグを追加">${ic('plus')}</button>${e.tags.length > 1 ? `<button class="sw" role="switch" aria-checked="${!!e.all}" data-a="all">全部のタグに一致<i></i></button>` : ''}<button class="sw" role="switch" aria-checked="${!!e.exact}" data-a="exact">完全一致<i></i></button><button class="sw" role="switch" aria-checked="${!!e.s}" data-a="auto">棚に自動で入れる<i></i></button></div>`;
+    if (e) s += `<div class="rule">${e.tags.map(t => `<button class="chip" data-a="untag" data-t="${esc(t)}" aria-label="${esc(t)}を外す">${esc(t)}${ic('x')}</button>`).join('')}<button class="chip" data-a="addtag" aria-label="タグを追加">${ic('plus')}</button>${e.tags.length > 1 ? `<button class="sw" role="switch" aria-checked="${!!e.all}" data-a="all">全部のタグに一致<i></i></button>` : ''}<button class="sw" role="switch" aria-checked="${!!e.exact}" data-a="exact">完全一致<i></i></button><button class="sw" role="switch" aria-checked="${!!e.s}" data-a="auto">棚に自動で入れる<i></i></button>${e.s ? `<button class="chip" data-a="dest" aria-label="入れ先 ${esc(dirName(dest(e)))}">${ic(dest(e) ? 'dir' : 'shelf')}<span>${esc(dirName(dest(e)))}</span>${ic('down')}</button>` : ''}</div>`;
   }
+  if (p === 'shelf' && uid) s = `<div class="rule path"><button data-a="cd" data-f="0" ${v.dir ? '' : 'aria-current="true"'}>棚</button>${path(folders, v.dir).map(f => `${ic('r')}<button data-a="${f.id === v.dir ? 'dirmenu' : 'cd'}" data-f="${f.id}" ${f.id === v.dir ? 'aria-current="true"' : ''}><span>${esc(f.n)}</span>${f.id === v.dir ? ic('down') : ''}</button>`).join('')}<button class="chip" data-a="mkdir">${ic('plus')}フォルダ</button>${sel.size ? `<span class="sum">${sel.size}個を選択</span><button class="chip" data-a="moveto">${ic('dir')}フォルダに移す</button><button class="chip" data-a="unsel">選択を解除</button>` : folders.some(f => f.up === v.dir) ? `<button class="sw" role="switch" aria-checked="${!!S.deep}" data-a="deep">中のフォルダの作品も表示<i></i></button>` : ''}</div>`;
   if (p === 'find' && S.past.length) s = `<div class="rule">${S.past.map(t => `<span class="chip two" ${res?.word === t ? 'aria-current="true"' : ''}><button data-a="again" data-t="${esc(t)}">${esc(t)}</button><button data-a="forget" data-t="${esc(t)}" aria-label="${esc(t)}を消す">${ic('x')}</button></span>`).join('')}${res ? `<span class="sum">${res.total.toLocaleString()}個</span>` : ''}</div>`;
   if (p === 'mark') {
     const c = new Map();
@@ -75,9 +79,10 @@ function body() {
     view.innerHTML = `<div class="cols">${col('ユーザー', S.users.map(u => [u.id, u.n, works.filter(w => w.uid === u.id).length]), 'user')}${col('タグ', S.tags.map(t => [t, t, works.filter(w => w.keys.includes(norm(t))).length]), 'tag')}</div><datalist id="dl-user">${[...users].slice(0, 2000).map(([i, n]) => `<option value="${esc(names.get(n) > 1 ? `${n} #${i}` : n)}">`).join('')}</datalist><datalist id="dl-tag">${allTags().slice(0, 1000).map(t => `<option value="${esc(t)}">`).join('')}</datalist>`;
     return;
   }
-  list = pick(v.page === 'find' ? (res?.ids || []).map(i => byId.get(i)).filter(Boolean) : works, S, { ...v, ext: v.page === 'new' ? ext() : null });
+  list = pick(v.page === 'find' ? (res?.ids || []).map(i => byId.get(i)).filter(Boolean) : works, S, { ...v, ext: v.page === 'new' ? ext() : null, dirs: S.deep || v.q ? v.dir && under(folders, v.dir) : new Set([v.dir]) });
+  const boxes = v.page === 'shelf' && !v.q ? dirs() : '';
   const more = v.page === 'find' && res && !res.end ? `<button class="more tool" data-a="next60">続きを読む</button>` : v.page === 'new' && !ended ? `<button class="more tool" data-a="older">前の新着を読む</button>` : '';
-  view.innerHTML = (list.length ? '<div class="grid"></div>' : `<p class="none">${busy && v.page !== 'find' || seeking && v.page === 'find' ? '読み込み中' : v.page === 'find' && !res ? '' : '作品がない'}</p>`) + (v.q ? `<button class="more tool" data-a="wide">${ic('world')}pixiv全体で「${esc(v.q)}」を検索</button>` : '') + more;
+  view.innerHTML = boxes + (list.length ? '<div class="grid"></div>' : boxes ? '' : `<p class="none">${busy && v.page !== 'find' || seeking && v.page === 'find' ? '読み込み中' : v.page === 'find' && !res ? '' : '作品がない'}</p>`) + (v.q ? `<button class="more tool" data-a="wide">${ic('world')}pixiv全体で「${esc(v.q)}」を検索</button>` : '') + more;
   lay();
 }
 // Positions are worked out for everything; only the cards near the screen exist.
@@ -92,12 +97,13 @@ function lay() {
 }
 function paint() {
   const g = $('.grid'); if (!g) return;
-  const view = $('#view'), a = view.scrollTop - 900, b = view.scrollTop + view.clientHeight + 900, have = new Map([...g.querySelectorAll('.w')].map(e => [+e.dataset.i, e]));
+  const view = $('#view'), top = view.getBoundingClientRect().top - g.getBoundingClientRect().top, a = top - 900, b = top + view.clientHeight + 900, have = new Map([...g.querySelectorAll('.w')].map(e => [+e.dataset.i, e]));
   spots.at.forEach((p, i) => {
     const near = p.y + p.h + 90 > a && p.y < b, e = have.get(i);
     if (near && !e) {
       const d = document.createElement('article'); d.className = 'w'; d.dataset.i = i; d.dataset.w = list[i].id;
       d.style.cssText = `width:${p.w}px;left:${p.x}px;top:${p.y}px;--ph:${p.h}px`; d.innerHTML = card(list[i]);
+      if (v.page === 'shelf') { d.draggable = true; d.classList.toggle('sel', sel.has(list[i].id)); }
       // Keep the reading order for the Tab key while cards come and go.
       g.insertBefore(d, [...g.children].find(x => +x.dataset.i > i) || null);
     } else if (!near && e) e.remove();
@@ -106,6 +112,92 @@ function paint() {
 function refresh(w) { const e = $(`.w[data-w="${w.id}"]`); if (e) e.innerHTML = card(w); }
 const draw = () => { const y = $('#view').scrollTop; head(); body(); $('#view').scrollTop = y; paint(); if (cur) side(); };
 const go = () => { draw(); $('#view').scrollTop = 0; paint(); };
+
+// ---- folders of the shelf. Only the ledger on this computer changes.
+const dirName = id => folders.find(f => f.id === id)?.n || '棚', dest = e => (folders.some(f => f.id === e.to) ? e.to : 0);
+function dirs() {
+  const no = blocker(S), own = new Map();
+  for (const w of works) if (w.shelf === 0 && !w.gone && !no(w)) { const k = w.dir || 0; own.has(k) ? own.get(k).push(w) : own.set(k, [w]); }
+  const l = inside(folders, v.dir).map(f => { const a = [...under(folders, f.id)].flatMap(i => own.get(i) || []); return `<button class="dir" data-a="cd" data-f="${f.id}" draggable="true">${a[0] ? `<img src="${src(thumb(a[0].url))}" data-alt="${src(a[0].url)}" alt="" draggable="false">` : ic('dir')}<span>${esc(f.n)}</span><b>${a.length}</b></button>`; });
+  return l.length ? `<div class="dirs">${l.join('')}</div>` : '';
+}
+const cd = id => { v.dir = id; v.q = ''; sel.clear(); go(); };
+const askName = (x, y, was, fn) => { menu(`<form><input aria-label="フォルダの名前" placeholder="フォルダの名前" maxlength="80" value="${esc(was)}" spellcheck="false"><button class="pri">${was ? '変更' : '作成'}</button></form>`, x, y, fn); $('#menu input').select(); };
+async function mkdir(up, name) {
+  const n = freeName(folders, up, name), id = await invoke('folder', { id: null, parent: up, name: n });
+  if (id == null) throw 'folder';
+  folders.push({ id, up, n }); return id;
+}
+async function setDir(f, up, name) {
+  const n = freeName(folders, up, name, f.id);
+  if (await invoke('folder', { id: f.id, parent: up, name: n }) == null) return toast('そこには移せない');
+  Object.assign(folders.find(x => x.id === f.id) || {}, { up, n }); draw();
+}
+async function moveDir(id, up) {
+  const f = { ...folders.find(x => x.id === id) }; if (f.up === up) return;
+  await setDir(f, up, f.n); toast(`「${f.n}」を「${dirName(up)}」に移した`, () => setDir(f, f.up, f.n).catch(fail));
+}
+// What was inside moves up one level, in the ledger and here alike.
+async function dropDir(id) {
+  const f = folders.find(x => x.id === id), kids = folders.filter(x => x.up === id), held = works.filter(w => w.dir === id).map(w => w.id), tabs = S.ext.filter(e => e.to === id);
+  await invoke('drop_folder', { id });
+  folders = folders.filter(x => x !== f); for (const k of kids) k.up = f.up; for (const i of held) byId.get(i).dir = f.up;
+  for (const e of tabs) e.to = f.up; if (tabs.length) save();
+  if (v.dir === id) v.dir = f.up; sel.clear(); draw();
+  toast(`「${f.n}」を削除（中身は「${dirName(f.up)}」に移した）`, async () => {
+    try {
+      await invoke('folder', { id, parent: f.up, name: f.n }); folders.push(f);
+      for (const k of kids) await setDir(k, id, k.n);
+      const back = held.filter(i => byId.get(i)?.shelf === 0); if (back.length) await invoke('shelve', { ids: back, byHand: true, folder: id });
+      for (const i of back) byId.get(i).dir = id; for (const e of tabs) e.to = id; if (tabs.length) save();
+    } catch (e) { fail(e); } draw();
+  });
+}
+async function put(ids, to) {
+  const was = ids.map(i => byId.get(i)).filter(w => w && !(w.shelf === 0 && (w.dir || 0) === to)).map(w => [w.id, w.shelf, w.dir || 0]); if (!was.length) return;
+  const set = async (l, f) => { if (l.length) await invoke('shelve', { ids: l, byHand: true, folder: f }); for (const i of l) Object.assign(byId.get(i), { shelf: 0, dir: f }); };
+  await set(was.map(x => x[0]), to); sel.clear(); draw();
+  toast(`${was.length > 1 ? was.length + '個を' : ''}「${dirName(to)}」に${was.every(x => x[1] === 0) ? '移した' : '入れた'}`, async () => {
+    try { for (const f of new Set(was.map(x => x[2]))) await set(was.filter(x => x[1] === 0 && x[2] === f).map(x => x[0]), folders.some(x => x.id === f) ? f : 0); await off(was.filter(x => x[1] !== 0).map(x => x[0])); } catch (e) { fail(e); } draw();
+  });
+}
+async function off(ids) { for (const i of ids) { await invoke('unshelve', { id: i }); byId.get(i).shelf = 1; } }
+// `not` is a folder being moved: it cannot go inside itself.
+function pickDir(x, y, fn, not) {
+  const no = not ? under(folders, not) : new Set(), row = (i, t, icon, deep) => `<button class="m" role="menuitem" data-i="${i}" style="padding-inline-start:${12 + Math.min(deep, 8) * 16}px">${ic(icon)}<span>${esc(t)}</span></button>`;
+  menu(row(0, '棚', 'shelf', 0) + tree(folders).filter(f => !no.has(f.id)).map(f => row(f.id, f.n, 'dir', f.deep + 1)).join('') + '<hr>' + row('+', '新しいフォルダ', 'plus', 0), x, y, i => {
+    if (i !== '+') return fn(+i);
+    askName(x, y, '', async n => { try { await fn(await mkdir(v.page === 'shelf' && !no.has(v.dir) ? v.dir : 0, n)); } catch (e) { fail(e); } });
+  });
+}
+const move = (ids, x, y) => pickDir(x, y, to => put(ids, to).catch(fail));
+function dirMenu(id, x, y) {
+  const f = folders.find(q => q.id === id); if (!f) return;
+  menu(mi('n', '名前を変更') + mi('m', '別のフォルダに移す') + '<hr>' + mi('d', 'フォルダを削除', 'red'), x, y, i => {
+    if (i === 'n') askName(x, y, f.n, n => setDir(f, f.up, n).catch(fail)); else if (i === 'm') pickDir(x, y, to => moveDir(id, to).catch(fail), id); else dropDir(id).catch(fail);
+  });
+}
+function choose(w, range) {
+  const a = list.findIndex(x => x.id === anchor), b = list.indexOf(w);
+  if (range && a >= 0) for (const x of list.slice(Math.min(a, b), Math.max(a, b) + 1)) sel.add(x.id); else { sel.has(w.id) ? sel.delete(w.id) : sel.add(w.id); anchor = w.id; }
+  marks();
+}
+function marks() { head(); for (const e of document.querySelectorAll('.w')) e.classList.toggle('sel', sel.has(+e.dataset.w)); }
+const target = e => {
+  const t = drag && e.target.closest?.('.dir,.path [data-f]'); if (!t) return null;
+  return drag.dir && under(folders, drag.dir).has(+t.dataset.f) ? null : t;
+};
+const clearDrop = () => document.querySelectorAll('.drop').forEach(x => x.classList.remove('drop'));
+document.addEventListener('dragstart', e => {
+  const c = e.target.closest?.('.dir,.w[draggable]'); if (!c) return e.preventDefault();
+  const id = +c.dataset.w; drag = c.dataset.f ? { dir: +c.dataset.f } : { ids: sel.has(id) ? [...sel] : [id] };
+  e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', '');
+  $('#held').textContent = drag.dir ? dirName(drag.dir) : `${drag.ids.length}個`; e.dataTransfer.setDragImage($('#held'), -12, -8);
+});
+// Refusing everything else also keeps a file dropped on the window from replacing the app.
+document.addEventListener('dragover', e => { e.preventDefault(); const t = target(e); e.dataTransfer.dropEffect = t ? 'move' : 'none'; if (!t?.classList.contains('drop')) { clearDrop(); t?.classList.add('drop'); } });
+document.addEventListener('drop', e => { e.preventDefault(); const t = target(e), d = drag; drag = null; clearDrop(); if (t) (d.dir ? moveDir(d.dir, +t.dataset.f) : put(d.ids, +t.dataset.f)).catch(fail); });
+document.addEventListener('dragend', () => { drag = null; clearDrop(); });
 
 // ---- search across pixiv
 async function find(word, page = 1) {
@@ -211,10 +303,13 @@ function makeExt(t) {
 }
 // Fills the shelf from the switched-on tabs. This never touches pixiv.
 async function shelve() {
-  const on = S.ext.filter(e => e.s), no = blocker(S), ids = works.filter(w => w.feed && !w.gone && w.shelf == null && !no(w) && on.some(e => matches(w, e))).map(w => w.id);
-  if (!ids.length) return;
-  for (const i of ids) byId.get(i).shelf = 0;
-  await invoke('shelve', { ids, byHand: false });
+  const on = S.ext.filter(e => e.s), no = blocker(S), by = new Map();
+  // The first tab that takes a work decides its folder.
+  for (const w of works) {
+    const e = w.feed && !w.gone && w.shelf == null && !no(w) && on.find(e => matches(w, e)); if (!e) continue;
+    const to = dest(e); w.shelf = 0; w.dir = to; by.has(to) ? by.get(to).push(w.id) : by.set(to, [w.id]);
+  }
+  for (const [folder, ids] of by) await invoke('shelve', { ids, byHand: false, folder });
 }
 async function mark(w) {
   if (w.wait) return; w.wait = true;
@@ -235,9 +330,12 @@ const syncMarks = () => run('marks', () => invoke('sync_marks'));
 async function start() {
   const d = await reload(); seenTo = d.newest;
   draw();
+  // Nothing waits for this, and a failure stays quiet: the next start asks again.
+  invoke('newer').then(n => { newer = n; nav(); }, () => {});
   if (uid) { await sync(); await syncMarks(); }
 }
 listen('marks', e => { note = `ブックマーク ${e.payload.done}/${e.payload.total}`; nav(); });
+listen('update', e => { if (got !== e.payload) { got = e.payload; nav(); } });
 listen('signin', async e => { if (e.payload === 'ok') { await reload(); draw(); await sync(); await syncMarks(); } else if (e.payload !== 'closed') toast(say(e.payload)); });
 
 const tagMenu = (t, x, y) => menu(mi('only', 'このタグだけ') + mi('w', 'pixiv全体で検索') + S.ext.map((e, i) => e.tags.some(k => norm(k) === norm(t)) ? '' : mi('+' + i, `抽出「${e.n}」に加える`)).join('') + '<hr>' + mi('b', 'タグをブロック', 'red'), x, y, i => {
@@ -247,13 +345,15 @@ const redo = () => { v.word = $('#word')?.value.trim() || v.word; save(); v.word
 const askTag = (x, y, fn) => { const no = new Set([...S.tags, ...S.ext.flatMap(e => e.tags)].map(norm)); menu(`<form><input id="tagin" aria-label="タグ" placeholder="タグ" spellcheck="false"><div class="sug">${allTags().filter(t => !no.has(norm(t))).slice(0, 12).map(t => `<button type="button" class="chip" data-i="${esc(t)}">${esc(t)}</button>`).join('')}</div></form>`, x, y, fn); };
 
 document.addEventListener('click', e => {
-  const b = e.target.closest('button'); if (!e.target.closest('#menu')) $('#menu').hidden = true;
+  // One menu may have replaced another by now, so ask where the press began.
+  const b = e.target.closest('button'); if (e.composedPath().includes($('#menu'))) return; $('#menu').hidden = true;
   if (!b || b.closest('#menu,#toast')) return;
   const d = b.dataset, q = b.getBoundingClientRect(), x = q.left, y = q.bottom + 4, w = byId.get(+b.closest('[data-w]')?.dataset.w), ex = ext();
-  if (d.p) { Object.assign(v, { page: d.p, q: '' }); go(); if (d.p === 'find' && !res) $('#word').focus(); return; }
+  if (d.p) { if (d.p === v.page) v.dir = 0; sel.clear(); Object.assign(v, { page: d.p, q: '' }); go(); if (d.p === 'find' && !res) $('#word').focus(); return; }
   if (d.e) { v.ex = +d.e; go(); return; }
   ({
-    login() { invoke('sign_in').catch(fail); }, open() { big(w.id); }, prev() { step(-1); }, next() { step(1); }, close: shut, web() { invoke('open_web', { id: w.id }).catch(fail); },
+    login() { invoke('sign_in').catch(fail); }, open() { v.page === 'shelf' && (e.ctrlKey || e.shiftKey || sel.size) ? choose(w, e.shiftKey) : big(w.id); }, prev() { step(-1); }, next() { step(1); }, close: shut, web() { invoke('open_web', { id: w.id }).catch(fail); },
+    async update() { got = 0; nav(); try { await invoke('update', { version: newer }); } catch (e) { got = null; nav(); toast(e === 'net' ? 'GitHubにつながらず、更新できなかった' : say(e)); } },
     mark() { mark(w); }, tag() { tagMenu(d.t, x, y); },
     user() { menu(mi('s', 'この作者だけ') + '<hr>' + mi('b', 'ユーザーをブロック', 'red'), x, y, i => { if (i === 'b') block('user', { id: w.uid, n: w.u }); else { v.q = w.u; if (v.page === 'new') v.ex = 0; shut(); go(); } }); },
     star() { w.star = w.star === +d.n ? 0 : +d.n; invoke('star', { id: w.id, n: w.star }); if (cur === w) side(); if (v.page === 'mark' && S.sort === 'star' && !cur) draw(); else refresh(w); },
@@ -267,7 +367,10 @@ document.addEventListener('click', e => {
     untag() { change(ex.tags.length > 1 ? `「${d.t}」を外した` : `抽出「${ex.n}」を解除`, () => { ex.tags = ex.tags.filter(t => t !== d.t); if (!ex.tags.length) { S.ext.splice(v.ex - 1, 1); v.ex = 0; } }); },
     all() { ex.all = !ex.all; save(); shelve(); go(); },
     exact() { ex.exact = !ex.exact; save(); shelve(); go(); },
-    auto() { ex.s = !ex.s; save(); shelve(); head(); },
+    auto() { if (ex.s) { ex.s = false; save(); head(); } else pickDir(x, y, to => { ex.s = true; ex.to = to; save(); shelve().catch(fail); head(); }); },
+    dest() { pickDir(x, y, to => { ex.to = to; save(); head(); }); },
+    cd() { cd(+d.f); }, dirmenu() { dirMenu(+d.f, x, y); }, mkdir() { askName(x, y, '', n => mkdir(v.dir, n).then(draw, fail)); }, deep() { S.deep = !S.deep; save(); go(); },
+    moveto() { move([...sel], x, y); }, unsel() { sel.clear(); marks(); },
     freeuser() { change('ブロックを解除', () => { S.users = S.users.filter(u => u.id !== +d.t); }); }, freetag() { change('ブロックを解除', () => { S.tags = S.tags.filter(t => t !== d.t); }); },
   })[d.a]?.();
 });
@@ -281,22 +384,25 @@ document.addEventListener('submit', e => {
 });
 document.addEventListener('contextmenu', e => {
   if (e.target.closest('input')) return; e.preventDefault();
+  const f = +e.target.closest('.dir,.path [data-f]')?.dataset.f; if (f) return dirMenu(f, e.clientX, e.clientY);
   const w = byId.get(+e.target.closest('[data-w]')?.dataset.w); if (!w) return;
-  menu(mi('web', 'pixivで開く') + (w.shelf === 0 ? mi('off', '棚から外す') : mi('on', '棚に入れる')) + '<hr>' + mi('u', 'ユーザーをブロック', 'red') + '<h3>タグをブロック</h3>' + w.tags.map(t => mi('t' + t, t, 'red')).join(''), e.clientX, e.clientY, i => {
+  if (sel.has(w.id) && !cur) { const ids = [...sel]; return menu(mi('m', `${ids.length}個をフォルダに移す`) + mi('off', `${ids.length}個を棚から外す`), e.clientX, e.clientY, i => i === 'm' ? move(ids, e.clientX, e.clientY) : off(ids).then(() => { sel.clear(); draw(); toast(`${ids.length}個を棚から外した`, () => { const by = Map.groupBy(ids, i => byId.get(i).dir || 0); Promise.all([...by].map(([folder, l]) => invoke('shelve', { ids: l, byHand: true, folder }))).then(() => { for (const i of ids) byId.get(i).shelf = 0; draw(); }, fail); }); }, fail)); }
+  menu(mi('web', 'pixivで開く') + (w.shelf === 0 ? mi('off', '棚から外す') : mi('on', '棚に入れる')) + mi('move', w.shelf === 0 ? 'フォルダに移す' : 'フォルダに入れる') + (v.page === 'shelf' && !cur ? mi('pick', '選択') : '') + '<hr>' + mi('u', 'ユーザーをブロック', 'red') + '<h3>タグをブロック</h3>' + w.tags.map(t => mi('t' + t, t, 'red')).join(''), e.clientX, e.clientY, i => {
     const set = (on) => { w.shelf = on ? 0 : 1; on ? invoke('shelve', { ids: [w.id], byHand: true }) : invoke('unshelve', { id: w.id }); draw(); };
-    if (i === 'web') invoke('open_web', { id: w.id }).catch(fail); else if (i === 'on') { set(true); toast('棚に入れた', () => set(false)); } else if (i === 'off') { set(false); toast('棚から外した', () => set(true)); }
+    if (i === 'web') invoke('open_web', { id: w.id }).catch(fail); else if (i === 'move') move([w.id], e.clientX, e.clientY); else if (i === 'pick') choose(w); else if (i === 'on') { set(true); toast('棚に入れた', () => set(false)); } else if (i === 'off') { set(false); toast('棚から外した', () => set(true)); }
     else if (i === 'u') block('user', { id: w.uid, n: w.u }); else block('tag', i.slice(1));
   });
 });
 let typing;
 document.addEventListener('input', e => {
-  if (e.target.id === 'q') { clearTimeout(typing); typing = setTimeout(() => { v.q = e.target.value; body(); $('#view').scrollTop = 0; paint(); }, 120); }
+  if (e.target.id === 'q') { clearTimeout(typing); typing = setTimeout(() => { v.q = e.target.value; if (sel.size) { sel.clear(); head(); } body(); $('#view').scrollTop = 0; paint(); }, 120); }
   if (e.target.id === 'num') { S.n = +e.target.value; e.target.setAttribute('aria-valuetext', S.n || '自動'); e.target.nextElementSibling.textContent = S.n || '自動'; lay(); save(); }
 });
 document.addEventListener('keydown', e => {
   if (e.key === 'F5' || (e.ctrlKey && e.key === 'r')) { e.preventDefault(); if (uid) v.page === 'mark' ? syncMarks() : v.page === 'find' ? v.word && find(v.word) : sync(); return; }
   if (e.ctrlKey && e.key === 'f') { e.preventDefault(); ($('#q') || $('#word'))?.select(); return; }
-  if (e.key === 'Escape') { if (!$('#menu').hidden) $('#menu').hidden = true; else shut(); return; }
+  if (e.key === 'Escape') { if (!$('#menu').hidden) $('#menu').hidden = true; else if (cur) shut(); else if (sel.size) { sel.clear(); marks(); } return; }
+  if (e.ctrlKey && e.key === 'a' && v.page === 'shelf' && !cur && !e.target.closest('input')) { e.preventDefault(); for (const w of list) sel.add(w.id); marks(); return; }
   if (cur && $('#menu').hidden && !e.target.closest('input')) { if (e.key === 'ArrowRight') step(1); if (e.key === 'ArrowLeft') step(-1); if (e.key === ' ' && toggle && !e.target.closest('button')) { e.preventDefault(); toggle(); } }
 });
 // A picture without the larger size falls back to the small one the list named.

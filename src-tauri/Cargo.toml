@@ -1,6 +1,6 @@
 [package]
 name = "tixiv"
-version = "0.2.3"
+version = "0.3.0"
 edition = "2021"
 
 [build-dependencies]
@@ -16,6 +16,7 @@ ureq = { version = "3", default-features = false, features = ["native-tls", "gzi
 regex = { version = "1", default-features = false, features = ["std", "perf"] }
 percent-encoding = "2"
 url = "2"
+sha2 = "0.11"
 open = "5"
 zip = { version = "9.10.1", default-features = false, features = ["deflate"] }
 

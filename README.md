@@ -4,6 +4,7 @@ A personal pixiv viewer for Windows (Tauri 2 + Rust, plain JS UI).
 
 - `src-tauri/src/pipe.rs` keeps a signed-in pixiv page in a hidden window and reads listings through it. One request at a time, 1.5 s apart, and a 10 minute stop after HTTP 429.
 - `src-tauri/src/store.rs` is the local ledger (SQLite). `src-tauri/src/img.rs` fetches and caches pictures (1 GB).
+- `src-tauri/src/update.rs` looks for a newer release at start and swaps the exe on a press.
 - `ui/core.js` holds the filter, sort and layout rules. `ui/app.js` is the screen.
 - Bookmarks on pixiv are only made or removed by a press. Bulk download is not implemented.
 

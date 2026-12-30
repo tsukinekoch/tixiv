@@ -33,8 +33,23 @@ impl Store {
              CREATE TABLE IF NOT EXISTS marks(id INTEGER PRIMARY KEY, bid INTEGER, hidden INTEGER);
              CREATE TABLE IF NOT EXISTS stars(id INTEGER PRIMARY KEY, n INTEGER);
              CREATE TABLE IF NOT EXISTS shelf(id INTEGER PRIMARY KEY, removed INTEGER DEFAULT 0);
-             CREATE TABLE IF NOT EXISTS kv(k TEXT PRIMARY KEY, v TEXT);",
+             -- Kept apart from shelf, whose shape versions before 0.3 rely on.
+             CREATE TABLE IF NOT EXISTS folders(id INTEGER PRIMARY KEY, parent INTEGER NOT NULL DEFAULT 0, name TEXT NOT NULL);
+             CREATE TABLE IF NOT EXISTS placed(id INTEGER PRIMARY KEY, folder INTEGER NOT NULL);
+             CREATE TABLE IF NOT EXISTS kv(k TEXT PRIMARY KEY, v TEXT);
+             -- When each row last changed, and which were deleted, so that two computers can be merged row by row later.
+             CREATE TABLE IF NOT EXISTS changed(kind TEXT, id INTEGER, at INTEGER, gone INTEGER, PRIMARY KEY(kind,id)) WITHOUT ROWID;",
         )?;
+        for t in ["shelf", "placed", "folders", "stars"] {
+            for (on, row, gone) in [("INSERT", "new", 0), ("UPDATE", "new", 0), ("DELETE", "old", 1)] {
+                c.execute_batch(&format!(
+                    "CREATE TRIGGER IF NOT EXISTS {t}_{on} AFTER {on} ON {t} BEGIN
+                       -- Not OR REPLACE: the outer statement's conflict rule would override it.
+                       DELETE FROM changed WHERE kind='{t}' AND id={row}.id;
+                       INSERT INTO changed VALUES('{t}',{row}.id,CAST((julianday('now')-2440587.5)*86400000 AS INTEGER),{gone}); END;"
+                ))?;
+            }
+        }
         Ok(Self(Mutex::new(c)))
     }
 
@@ -145,17 +160,65 @@ impl Store {
     }
 
     /// Automatic additions never bring back a work the user took off the shelf.
-    pub fn shelve(&self, ids: &[i64], by_hand: bool) -> rusqlite::Result<()> {
+    /// `folder` 0 is the top of the shelf. None leaves a work where it was before.
+    pub fn shelve(&self, ids: &[i64], by_hand: bool, folder: Option<i64>) -> rusqlite::Result<()> {
         let mut c = self.0.lock().unwrap();
         let t = c.transaction()?;
         for i in ids {
             t.execute(if by_hand { "INSERT OR REPLACE INTO shelf VALUES(?,0)" } else { "INSERT OR IGNORE INTO shelf VALUES(?,0)" }, [i])?;
+            if let Some(f) = folder {
+                t.execute("INSERT OR REPLACE INTO placed SELECT ?1,?2 WHERE ?2=0 OR EXISTS(SELECT 1 FROM folders WHERE id=?2)", [*i, f])?;
+            }
         }
         t.commit()
     }
 
     pub fn unshelve(&self, i: i64) {
         let _ = self.0.lock().unwrap().execute("INSERT OR REPLACE INTO shelf VALUES(?,1)", [i]);
+    }
+
+    /// Makes a folder, or renames and moves an existing one. Giving an unused id brings a deleted folder back.
+    pub fn folder(&self, id: Option<i64>, parent: i64, name: &str) -> rusqlite::Result<Option<i64>> {
+        let mut c = self.0.lock().unwrap();
+        let t = c.transaction()?;
+        let mut up = parent;
+        // Walking up from the new parent must reach the top without meeting the folder itself.
+        while up != 0 {
+            if Some(up) == id {
+                return Ok(None);
+            }
+            match t.query_row("SELECT parent FROM folders WHERE id=?", [up], |r| r.get(0)).optional()? {
+                Some(p) => up = p,
+                None => return Ok(None),
+            }
+        }
+        match id {
+            Some(i) => t.execute("INSERT INTO folders VALUES(?1,?2,?3) ON CONFLICT(id) DO UPDATE SET parent=?2,name=?3", params![i, parent, name])?,
+            // Random, so that folders made on two computers never share an id. Below 2^53 for the page's sake.
+            None => t.execute("INSERT INTO folders VALUES(abs(random()%9007199254740991)+1,?,?)", params![parent, name])?,
+        };
+        let i = id.unwrap_or_else(|| t.last_insert_rowid());
+        t.commit()?;
+        Ok(Some(i))
+    }
+
+    /// Deletes a folder only. What was inside moves up one level.
+    pub fn drop_folder(&self, id: i64) -> rusqlite::Result<()> {
+        let mut c = self.0.lock().unwrap();
+        let t = c.transaction()?;
+        if let Some(p) = t.query_row("SELECT parent FROM folders WHERE id=?", [id], |r| r.get::<_, i64>(0)).optional()? {
+            t.execute("UPDATE placed SET folder=? WHERE folder=?", [p, id])?;
+            t.execute("UPDATE folders SET parent=? WHERE parent=?", [p, id])?;
+            t.execute("DELETE FROM folders WHERE id=?", [id])?;
+        }
+        t.commit()
+    }
+
+    pub fn folders(&self) -> rusqlite::Result<Value> {
+        let c = self.0.lock().unwrap();
+        let mut q = c.prepare("SELECT id,parent,name FROM folders")?;
+        let r = q.query_map([], |r| Ok(json!({ "id": r.get::<_, i64>(0)?, "up": r.get::<_, i64>(1)?, "n": r.get::<_, String>(2)? })))?;
+        Ok(Value::Array(r.collect::<Result<_, _>>()?))
     }
 
     pub fn dump(&self) -> rusqlite::Result<Value> {
@@ -169,8 +232,8 @@ impl Store {
     fn rows(&self, only: Option<String>) -> rusqlite::Result<Value> {
         let c = self.0.lock().unwrap();
         let mut q = c.prepare(
-            "SELECT w.id,kind,title,uid,uname,tags,w,h,pages,ai,at,url,gone,f.id IS NOT NULL,m.bid,IFNULL(s.n,0),b.removed
-             FROM works w LEFT JOIN feed f ON f.id=w.id LEFT JOIN marks m ON m.id=w.id LEFT JOIN stars s ON s.id=w.id LEFT JOIN shelf b ON b.id=w.id
+            "SELECT w.id,kind,title,uid,uname,tags,w,h,pages,ai,at,url,gone,f.id IS NOT NULL,m.bid,IFNULL(s.n,0),b.removed,IFNULL(p.folder,0)
+             FROM works w LEFT JOIN feed f ON f.id=w.id LEFT JOIN marks m ON m.id=w.id LEFT JOIN stars s ON s.id=w.id LEFT JOIN shelf b ON b.id=w.id LEFT JOIN placed p ON p.id=w.id
              WHERE ?1 IS NULL OR w.id IN (SELECT value FROM json_each(?1))
              ORDER BY w.id DESC",
         )?;
@@ -181,7 +244,7 @@ impl Store {
                 "tags": serde_json::from_str::<Value>(&tags).unwrap_or(json!([])), "w": r.get::<_, i64>(6)?, "h": r.get::<_, i64>(7)?,
                 "n": r.get::<_, i64>(8)?, "ai": r.get::<_, i64>(9)?, "at": r.get::<_, String>(10)?, "url": r.get::<_, String>(11)?,
                 "gone": r.get::<_, bool>(12)?, "feed": r.get::<_, bool>(13)?, "bid": r.get::<_, Option<i64>>(14)?, "star": r.get::<_, i64>(15)?,
-                "shelf": r.get::<_, Option<i64>>(16)?
+                "shelf": r.get::<_, Option<i64>>(16)?, "dir": r.get::<_, i64>(17)?
             }))
         })?;
         Ok(Value::Array(rows.collect::<Result<_, _>>()?))
@@ -221,11 +284,11 @@ mod tests {
     fn shelf_respects_removal_and_account_change() {
         let s = s();
         s.put(&[w(1, Value::Null)], From::Feed).unwrap();
-        s.shelve(&[1], false).unwrap();
+        s.shelve(&[1], false, None).unwrap();
         s.unshelve(1);
-        s.shelve(&[1], false).unwrap();
+        s.shelve(&[1], false, None).unwrap();
         assert_eq!(s.dump().unwrap()[0]["shelf"], 1);
-        s.shelve(&[1], true).unwrap();
+        s.shelve(&[1], true, None).unwrap();
         assert_eq!(s.dump().unwrap()[0]["shelf"], 0);
         s.set_user("1");
         s.mark(1, Some(3));
@@ -241,6 +304,39 @@ mod tests {
         assert_eq!((s.newest(), s.bid(1)), (0, Some(7)));
         let d = s.some(&[2]).unwrap();
         assert_eq!((d.as_array().unwrap().len(), d[0]["id"].as_i64(), d[0]["feed"].as_bool()), (1, Some(2), Some(false)));
+    }
+    #[test]
+    fn folders_nest_move_and_go_without_losing_works() {
+        let s = s();
+        s.put(&[w(1, Value::Null), w(2, Value::Null)], From::Feed).unwrap();
+        let a = s.folder(None, 0, "a").unwrap().unwrap();
+        let b = s.folder(None, a, "b").unwrap().unwrap();
+        let c = s.folder(None, b, "c").unwrap().unwrap();
+        assert_eq!(s.folder(Some(a), c, "a").unwrap(), None);
+        assert_eq!(s.folder(Some(a), a, "a").unwrap(), None);
+        assert_eq!(s.folder(None, 999, "x").unwrap(), None);
+        s.shelve(&[1, 2], true, Some(b)).unwrap();
+        s.shelve(&[2], true, Some(999)).unwrap();
+        let dirs = |s: &Store| s.dump().unwrap().as_array().unwrap().iter().map(|w| w["dir"].as_i64().unwrap()).collect::<Vec<_>>();
+        assert_eq!(dirs(&s), [b, b]);
+        s.drop_folder(b).unwrap();
+        assert_eq!(dirs(&s), [a, a]);
+        assert_eq!(s.folders().unwrap().as_array().unwrap().iter().find(|f| f["id"] == c).unwrap()["up"], a);
+        assert_eq!(s.folder(Some(b), a, "b").unwrap(), Some(b));
+        assert_ne!(s.folder(None, 0, "new").unwrap(), Some(b));
+    }
+    #[test]
+    fn older_versions_can_still_write_and_changes_are_noted() {
+        let s = s();
+        s.0.lock().unwrap().execute("INSERT OR REPLACE INTO shelf VALUES(5,0)", []).unwrap();
+        let f = s.folder(None, 0, "a").unwrap().unwrap();
+        s.folder(Some(f), 0, "b").unwrap();
+        s.folder(Some(f), 0, "c").unwrap();
+        s.drop_folder(f).unwrap();
+        let c = s.0.lock().unwrap();
+        let get = |k: &str, i: i64| c.query_row("SELECT gone,at FROM changed WHERE kind=? AND id=?", params![k, i], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, i64>(1)?))).unwrap();
+        assert_eq!((get("shelf", 5).0, get("folders", f).0), (0, 1));
+        assert!(get("shelf", 5).1 > 1_700_000_000_000);
     }
     #[test]
     fn full_pass_drops_only_its_own_side() {

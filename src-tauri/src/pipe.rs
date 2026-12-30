@@ -3,16 +3,22 @@
 use crate::page;
 use serde::Deserialize;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use crate::store::Store;
 use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter, Manager, Url};
 use tokio::sync::Mutex;
 
-const COOL_DOWN: Duration = Duration::from_secs(600);
+/// Seconds without a request after pixiv says 429. Kept in the ledger, so closing the app does not shorten it.
+const COOL_DOWN: u64 = 600;
+
+/// A stop further away than COOL_DOWN means the clock was moved, and does not count.
+fn stopped(until: u64, now: u64) -> bool {
+    until > now && until - now <= COOL_DOWN
+}
 
 #[derive(Default)]
 struct Pace {
     last: Option<Instant>,
-    stop_until: Option<Instant>,
 }
 
 #[derive(Default)]
@@ -138,7 +144,8 @@ impl Pipe {
     /// One request at a time, never closer together than `gap`.
     async fn send(&self, app: &AppHandle, path: &str, init: &str, gap: u64) -> Result<Reply, String> {
         let mut pace = self.pace.lock().await;
-        if pace.stop_until.is_some_and(|t| t > Instant::now()) {
+        let store = app.state::<Store>();
+        if store.get("stop_until").and_then(|v| v.parse().ok()).is_some_and(|t| stopped(t, crate::now())) {
             return Err("busy".into());
         }
         self.ready(app).await?;
@@ -166,7 +173,7 @@ impl Pipe {
             return match r.s {
                 200..=299 => Ok(r),
                 429 => {
-                    pace.stop_until = Some(Instant::now() + COOL_DOWN);
+                    store.set("stop_until", &(crate::now() + COOL_DOWN).to_string());
                     Err("busy".into())
                 }
                 400 | 401 => Err("login".into()),
@@ -242,6 +249,11 @@ mod tests {
         assert_eq!(find_token(&format!(r#"\"token\":\"{t}\","#)).as_deref(), Some(t));
         assert_eq!(find_token(&format!(r#"pixiv.context.token = "{t}";"#)).as_deref(), Some(t));
         assert_eq!(find_token(r#""token":"""#), None);
+    }
+    #[test]
+    fn a_stop_ends_and_survives_a_moved_clock() {
+        assert!(stopped(1600, 1000) && stopped(1001, 1000));
+        assert!(!stopped(1000, 1000) && !stopped(1601, 1000));
     }
     #[test]
     fn rejects_error_bodies() {

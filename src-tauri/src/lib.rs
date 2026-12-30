@@ -145,20 +145,20 @@ async fn sync_marks(app: AppHandle, s: State<'_, Store>, t: State<'_, Turn>) -> 
     }
 }
 
-/// One press, one bookmark on pixiv. Nothing in the app calls this on its own.
+/// One press, one bookmark on pixiv, private if `hidden`. Nothing in the app calls this on its own.
 #[tauri::command]
-async fn mark(app: AppHandle, s: State<'_, Store>, p: State<'_, Pipe>, id: i64, on: bool) -> Result<Option<i64>, String> {
+async fn mark(app: AppHandle, s: State<'_, Store>, p: State<'_, Pipe>, id: i64, on: bool, hidden: bool) -> Result<Option<i64>, String> {
     let token = p.token(&app).await?;
     if on {
-        let data = json!({ "illust_id": id.to_string(), "restrict": 0, "comment": "", "tags": [] }).to_string();
+        let data = json!({ "illust_id": id.to_string(), "restrict": hidden as i32, "comment": "", "tags": [] }).to_string();
         let b = p.post(&app, "/ajax/illusts/bookmarks/add", "application/json; charset=utf-8", &token, &data).await?;
         let bid = store::id(&b["last_bookmark_id"]).ok_or("changed")?;
-        s.mark(id, Some(bid));
+        s.mark(id, Some(bid), hidden);
         return Ok(Some(bid));
     }
     if let Some(bid) = s.bid(id) {
         p.post(&app, "/ajax/illusts/bookmarks/delete", "application/x-www-form-urlencoded; charset=utf-8", &token, &format!("bookmark_id={bid}")).await?;
-        s.mark(id, None);
+        s.mark(id, None, false);
     }
     Ok(None)
 }
@@ -186,6 +186,11 @@ fn drop_folder(s: State<Store>, id: i64) -> Result<(), String> {
 #[tauri::command]
 fn unshelve(s: State<Store>, ids: Vec<i64>) -> Result<(), String> {
     s.unshelve(&ids).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn undo_shelve(s: State<Store>, ids: Vec<i64>) -> Result<(), String> {
+    s.undo_shelve(&ids).map_err(|e| e.to_string())
 }
 
 /// The pictures of one work, asked for only when it is opened.
@@ -279,7 +284,7 @@ pub fn run() {
                 })
             });
         })
-        .invoke_handler(tauri::generate_handler![load, save, sign_in, sync_feed, older, sync_marks, mark, star, shelve, unshelve, folder, drop_folder, pages, search, ugoira, open_web, newer, update])
+        .invoke_handler(tauri::generate_handler![load, save, sign_in, sync_feed, older, sync_marks, mark, star, shelve, unshelve, undo_shelve, folder, drop_folder, pages, search, ugoira, open_web, newer, update])
         .setup(|app| {
             let dir = app.path().app_local_data_dir()?;
             std::fs::create_dir_all(&dir)?;

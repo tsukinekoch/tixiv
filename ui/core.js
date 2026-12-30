@@ -11,9 +11,23 @@ export function prepare(w) {
   return w;
 }
 export const defaults = () => ({ past: [], target: 's_tag', old: false, mode: 'all', ext: [], users: [], tags: [], n: 0, sort: 'add', desc: true });
-// A tab takes works with any of its words, or only those with every one when `all` is on.
-// It finds the words anywhere inside a tag unless it is set to exact. Blocks are always exact, so they never hide too much.
-export const matches = (w, e) => e.tags.length > 0 && e.tags[e.all ? 'every' : 'some'](t => { const n = norm(t); return n && w.keys.some(k => e.exact ? k === n : k.includes(n)); });
+// A tab shows works with any of its words, or only those with every one when `all` is on. What it puts on the shelf goes by `every` instead.
+// A word is found anywhere inside a tag, unless it is listed in `just`. Blocks are always exact, so they never hide too much.
+export const isJust = (e, t) => (e.just || []).some(x => norm(x) === norm(t));
+export function matcher(e, every = e.all) {
+  const l = e.tags.map(t => [norm(t), isJust(e, t)]).filter(x => x[0]);
+  return w => l.length > 0 && l[every ? 'every' : 'some'](([n, just]) => w.keys.some(k => just ? k === n : k.includes(n)));
+}
+export const matches = (w, e) => matcher(e)(w);
+// Before 0.3.2 exactness belonged to the whole tab, and the shelf went by `all`.
+export function upgrade(s) {
+  for (const e of s.ext) {
+    if (e.exact) e.just = [...e.tags];
+    delete e.exact;
+    if (e.s && e.every == null) e.every = !!e.all;
+  }
+  return s;
+}
 export const blocker = s => {
   const u = new Set(s.users.map(x => x.id)), t = new Set(s.tags.map(norm));
   return w => u.has(w.uid) || w.keys.some(k => t.has(k));
@@ -43,7 +57,8 @@ export function pick(works, s, v) {
     a = works.filter(w => w.bid != null && (!v.tag || w.keys.includes(norm(v.tag))));
     a.sort((x, y) => { const p = f(x), o = f(y); return (typeof p === 'string' ? p.localeCompare(o, 'ja') : p - o) * dir || y.bid - x.bid; });
   } else {
-    a = works.filter(w => !w.gone && !no(w) && (v.page === 'shelf' ? w.shelf === 0 && (!v.dirs || v.dirs.has(w.dir || 0)) : w.feed && (!v.ext || matches(w, v.ext))));
+    const on = v.ext && matcher(v.ext);
+    a = works.filter(w => !w.gone && !no(w) && (v.page === 'shelf' ? w.shelf === 0 && (!v.dirs || v.dirs.has(w.dir || 0)) : w.feed && (!on || on(w))));
   }
   return q.length ? a.filter(w => q.every(x => w.find.includes(x))) : a;
 }

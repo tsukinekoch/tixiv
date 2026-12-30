@@ -143,10 +143,10 @@ impl Store {
         t.commit()
     }
 
-    pub fn mark(&self, i: i64, bid: Option<i64>) {
+    pub fn mark(&self, i: i64, bid: Option<i64>, hidden: bool) {
         let c = self.0.lock().unwrap();
         let _ = match bid {
-            Some(b) => c.execute("INSERT OR REPLACE INTO marks VALUES(?,?,0)", params![i, b]),
+            Some(b) => c.execute("INSERT OR REPLACE INTO marks VALUES(?,?,?)", params![i, b, hidden]),
             None => c.execute("DELETE FROM marks WHERE id=?", [i]),
         };
     }
@@ -178,6 +178,17 @@ impl Store {
         let t = c.transaction()?;
         for i in ids {
             t.execute("INSERT OR REPLACE INTO shelf VALUES(?,1)", [i])?;
+        }
+        t.commit()
+    }
+
+    /// Takes back an automatic addition. Unlike `unshelve` it leaves no trace, so the work can be added again later.
+    pub fn undo_shelve(&self, ids: &[i64]) -> rusqlite::Result<()> {
+        let mut c = self.0.lock().unwrap();
+        let t = c.transaction()?;
+        for i in ids {
+            t.execute("DELETE FROM shelf WHERE id=?", [i])?;
+            t.execute("DELETE FROM placed WHERE id=?", [i])?;
         }
         t.commit()
     }
@@ -237,7 +248,7 @@ impl Store {
     fn rows(&self, only: Option<String>) -> rusqlite::Result<Value> {
         let c = self.0.lock().unwrap();
         let mut q = c.prepare(
-            "SELECT w.id,kind,title,uid,uname,tags,w,h,pages,ai,at,url,gone,f.id IS NOT NULL,m.bid,IFNULL(s.n,0),b.removed,IFNULL(p.folder,0)
+            "SELECT w.id,kind,title,uid,uname,tags,w,h,pages,ai,at,url,gone,f.id IS NOT NULL,m.bid,IFNULL(s.n,0),b.removed,IFNULL(p.folder,0),IFNULL(m.hidden,0)
              FROM works w LEFT JOIN feed f ON f.id=w.id LEFT JOIN marks m ON m.id=w.id LEFT JOIN stars s ON s.id=w.id LEFT JOIN shelf b ON b.id=w.id LEFT JOIN placed p ON p.id=w.id
              WHERE ?1 IS NULL OR w.id IN (SELECT value FROM json_each(?1))
              ORDER BY w.id DESC",
@@ -249,7 +260,7 @@ impl Store {
                 "tags": serde_json::from_str::<Value>(&tags).unwrap_or(json!([])), "w": r.get::<_, i64>(6)?, "h": r.get::<_, i64>(7)?,
                 "n": r.get::<_, i64>(8)?, "ai": r.get::<_, i64>(9)?, "at": r.get::<_, String>(10)?, "url": r.get::<_, String>(11)?,
                 "gone": r.get::<_, bool>(12)?, "feed": r.get::<_, bool>(13)?, "bid": r.get::<_, Option<i64>>(14)?, "star": r.get::<_, i64>(15)?,
-                "shelf": r.get::<_, Option<i64>>(16)?, "dir": r.get::<_, i64>(17)?
+                "shelf": r.get::<_, Option<i64>>(16)?, "dir": r.get::<_, i64>(17)?, "hid": r.get::<_, bool>(18)?
             }))
         })?;
         Ok(Value::Array(rows.collect::<Result<_, _>>()?))
@@ -295,8 +306,12 @@ mod tests {
         assert_eq!(s.dump().unwrap()[0]["shelf"], 1);
         s.shelve(&[1], true, None).unwrap();
         assert_eq!(s.dump().unwrap()[0]["shelf"], 0);
+        s.undo_shelve(&[1]).unwrap();
+        assert!(s.dump().unwrap()[0]["shelf"].is_null());
+        s.shelve(&[1], false, None).unwrap();
+        assert_eq!(s.dump().unwrap()[0]["shelf"], 0);
         s.set_user("1");
-        s.mark(1, Some(3));
+        s.mark(1, Some(3), false);
         s.star(1, 4);
         s.set_user("2");
         let d = s.dump().unwrap();

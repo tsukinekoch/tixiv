@@ -100,5 +100,12 @@ nav small{min-height:18px;font-variant-numeric:tabular-nums}
 #held{position:fixed;top:-100px;left:0;background:var(--ac);color:var(--on);font-weight:700;padding:4px 14px;border-radius:6px;white-space:nowrap}
 .rule .chip{max-width:240px}.chip.red{color:var(--red)}
 nav .upd{margin:4px 12px 0;padding:0 12px;border-radius:6px;background:var(--ac);color:var(--on);font-weight:700;font-variant-numeric:tabular-nums}nav .upd:hover:not([aria-current]){background:color-mix(in srgb,var(--ac) 88%,var(--ink))}nav .upd:disabled{opacity:.7;cursor:default}
+.word small{color:var(--sub);font-size:11px;font-weight:500}.word button:first-child{display:flex;align-items:center;gap:6px;border-radius:3px 0 0 3px}.word button:first-child:hover{background:var(--side)}
+.word:has([aria-pressed=true]){background:var(--sel);border-color:var(--sel)}.word [aria-pressed=true] span{font-weight:700}.word [aria-pressed=true] small{color:var(--ink)}
+#menu em{font-style:normal;margin-inline-start:auto;color:var(--sub);font-variant-numeric:tabular-nums}
+/* Many narrow columns: the count stays on one line inside its picture. */
+.pg{white-space:nowrap}.shot{container-type:inline-size}@container(max-width:90px){.pg{font-size:10px;padding:0 3px;top:3px;left:3px}}
 @media(hover:none){.over,.hrt:not([aria-pressed=true]){display:none}}
-@media(max-width:760px){.rule{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}.rule>*{flex:none}.sw{margin-inline-start:6px}#big .stage{padding:0}#big .nx{background:none}#toast{bottom:72px}}
+/* One swipeable line on a phone. A mouse could not reach its end, so there it wraps. */
+@media(max-width:760px) and (hover:none){.rule{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}.rule>*{flex:none}}
+@media(max-width:760px){.sw{margin-inline-start:6px}#big .stage{padding:0}#big .nx{background:none}#toast{bottom:72px}}

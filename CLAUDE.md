@@ -9,8 +9,9 @@ A personal pixiv viewer for one person's Windows PC. Tauri 2 + Rust, plain JS wi
 - To ship: set the same version in `src-tauri/Cargo.toml` and `src-tauri/tauri.conf.json`, run `cargo build` so `Cargo.lock` follows, push to main. The release workflow builds on Windows and puts a single `Tixiv.exe` on Releases (the owner wants an exe, not a zip). This repository is public: anything pushed can be read by anyone.
 
 ## Rules that must hold
-- Listing requests go one at a time, at least 1.5 s apart, and stop for 10 minutes after HTTP 429 (`pipe.rs`).
+- Listing requests go one at a time, at least 1.5 s apart, and stop for 10 minutes after HTTP 429, also across restarts (`pipe.rs`).
 - Bookmarks on pixiv change only when the owner presses the button. Automatic collecting goes to the local shelf.
+- A private bookmark never turns public by undoing or pressing again.
 - No bulk download until the owner has decided its scope.
 - The pixiv window gets no permission to call into the app (`capabilities/main.json` lists only `main`).
 - The app identifier `dev.tsukineko.pixiv-client` names the data folder. It keeps the old name on purpose. Changing it loses the sign-in and the ledger.

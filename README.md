@@ -16,8 +16,4 @@ Data lives in `%LOCALAPPDATA%\dev.tsukineko.pixiv-client` (the name the app had 
 ## Windows build
 Raise the version in `src-tauri/Cargo.toml` and `src-tauri/tauri.conf.json` and push to main, or run the `release` workflow by hand. `Tixiv.exe` appears on the Releases page. It is a single file with nothing beside it.
 
-From Linux: `scripts/setup-linux.sh --windows`, then
-
-    cd src-tauri && cargo build --release --features custom-protocol --target x86_64-pc-windows-gnu
-
-and ship `WebView2Loader.dll` next to the exe.
+From Linux, for when GitHub's Windows machines are not available: `scripts/setup-linux.sh --windows`, then `scripts/build-windows.sh`. It also makes a single exe.

@@ -53,7 +53,7 @@ function head() {
   if (p === 'new') {
     s = `<div class="tabs" role="tablist"><button role="tab" data-e="0" aria-selected="${!v.ex}">すべて</button>${S.ext.map((e, i) => `<button role="tab" data-e="${i + 1}" aria-selected="${v.ex === i + 1}">${esc(e.n)}<b>${fresh(e) || ''}</b></button>`).join('')}<button data-a="newex" aria-label="抽出を追加">${ic('plus')}</button></div>`;
     const e = ext();
-    if (e) s += `<div class="rule">${e.tags.map(t => `<button class="chip" data-a="untag" data-t="${esc(t)}" aria-label="${esc(t)}を外す">${esc(t)}${ic('x')}</button>`).join('')}<button class="chip" data-a="addtag" aria-label="タグを追加">${ic('plus')}</button><button class="sw" role="switch" aria-checked="${!!e.s}" data-a="auto">棚に自動で入れる<i></i></button></div>`;
+    if (e) s += `<div class="rule">${e.tags.map(t => `<button class="chip" data-a="untag" data-t="${esc(t)}" aria-label="${esc(t)}を外す">${esc(t)}${ic('x')}</button>`).join('')}<button class="chip" data-a="addtag" aria-label="タグを追加">${ic('plus')}</button><button class="sw" role="switch" aria-checked="${!!e.exact}" data-a="exact">完全一致<i></i></button><button class="sw" role="switch" aria-checked="${!!e.s}" data-a="auto">棚に自動で入れる<i></i></button></div>`;
   }
   if (p === 'find' && S.past.length) s = `<div class="rule">${S.past.map(t => `<span class="chip two" ${res?.word === t ? 'aria-current="true"' : ''}><button data-a="again" data-t="${esc(t)}">${esc(t)}</button><button data-a="forget" data-t="${esc(t)}" aria-label="${esc(t)}を消す">${ic('x')}</button></span>`).join('')}${res ? `<span class="sum">${res.total.toLocaleString()}個</span>` : ''}</div>`;
   if (p === 'mark') {
@@ -265,6 +265,7 @@ document.addEventListener('click', e => {
     age() { menu(Object.entries(AGE).map(([k, t]) => mi(k, t, k === S.mode ? 'on' : '')).join(''), x, y, k => { S.mode = k; redo(); }); }, old() { S.old = !S.old; redo(); },
     newex() { askTag(x, y, makeExt); }, addtag() { askTag(x, y, t => { if (!ex.tags.some(k => norm(k) === norm(t))) { ex.tags.push(t); save(); shelve(); draw(); } }); },
     untag() { change(ex.tags.length > 1 ? `「${d.t}」を外した` : `抽出「${ex.n}」を解除`, () => { ex.tags = ex.tags.filter(t => t !== d.t); if (!ex.tags.length) { S.ext.splice(v.ex - 1, 1); v.ex = 0; } }); },
+    exact() { ex.exact = !ex.exact; save(); shelve(); go(); },
     auto() { ex.s = !ex.s; save(); shelve(); head(); },
     freeuser() { change('ブロックを解除', () => { S.users = S.users.filter(u => u.id !== +d.t); }); }, freetag() { change('ブロックを解除', () => { S.tags = S.tags.filter(t => t !== d.t); }); },
   })[d.a]?.();

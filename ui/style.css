@@ -87,3 +87,4 @@ nav small{min-height:18px;font-variant-numeric:tabular-nums}
 .sum{margin-inline-start:auto;color:var(--sub);font-variant-numeric:tabular-nums}
 .more{align-items:center}.more.spin{opacity:.6}
 .roll canvas{max-width:100%;height:auto;flex:none;margin-block:auto;max-height:100%;object-fit:contain;cursor:pointer}
+.sw+.sw{margin-inline-start:14px}

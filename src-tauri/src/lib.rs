@@ -41,11 +41,11 @@ async fn sign_in(app: AppHandle, p: State<'_, Pipe>) -> Result<(), String> {
     p.sign_in(&app).await
 }
 
-async fn feed_page(app: &AppHandle, page: u32) -> Result<(usize, usize), String> {
+async fn feed_page(app: &AppHandle, page: u32) -> Result<(Vec<i64>, usize), String> {
     let b = app.state::<Pipe>().get(app, &format!("/ajax/follow_latest/illust?p={page}&tag=&mode=all&lang=ja"), GAP).await?;
     let list = b["thumbnails"]["illust"].as_array().ok_or("changed")?;
     let (ids, fresh) = app.state::<Store>().put(list, store::From::Feed).map_err(|e| e.to_string())?;
-    Ok((ids.len(), fresh))
+    Ok((ids, fresh))
 }
 
 /// Reads the followed artists' newest works until it meets one already in the ledger.
@@ -54,22 +54,26 @@ async fn sync_feed(app: AppHandle, s: State<'_, Store>, t: State<'_, Turn>) -> R
     let _turn = t.0.lock().await;
     let first = s.newest() == 0;
     let mut sum = 0;
-    let depth = s.get("feed_page");
+    let (depth, end) = (s.get("feed_page"), s.get("feed_end"));
     for page in 1..=if first { FIRST_PAGES } else { MOST_PAGES } {
-        let (n, fresh) = feed_page(&app, page).await?;
+        let (ids, fresh) = feed_page(&app, page).await?;
         sum += fresh;
-        if n == 0 {
+        if ids.is_empty() {
             s.set("feed_end", "1");
             break;
         }
-        if fresh < n {
+        if fresh < ids.len() {
             if let Some(d) = depth {
                 s.set("feed_page", &d);
+            }
+            if end.is_some() {
+                s.set("feed_end", "1");
             }
             return Ok(sum);
         }
         // Until this joins the known part, older reading must continue from here, even after a failure.
         s.set("feed_page", &page.to_string());
+        s.unset("feed_end");
     }
     Ok(sum)
 }
@@ -79,10 +83,12 @@ async fn sync_feed(app: AppHandle, s: State<'_, Store>, t: State<'_, Turn>) -> R
 async fn older(app: AppHandle, s: State<'_, Store>, t: State<'_, Turn>) -> Result<usize, String> {
     let _turn = t.0.lock().await;
     let mut page: u32 = s.get("feed_page").and_then(|v| v.parse().ok()).unwrap_or(0);
+    let mut last = Vec::new();
     for _ in 0..5 {
         page += 1;
-        let (n, fresh) = feed_page(&app, page).await?;
-        if n == 0 {
+        let (ids, fresh) = feed_page(&app, page).await?;
+        // The same page again also means that pixiv goes no further back.
+        if ids.is_empty() || ids == last {
             s.set("feed_end", "1");
             return Ok(0);
         }
@@ -90,6 +96,7 @@ async fn older(app: AppHandle, s: State<'_, Store>, t: State<'_, Turn>) -> Resul
         if fresh > 0 {
             return Ok(fresh);
         }
+        last = ids;
     }
     Ok(0)
 }

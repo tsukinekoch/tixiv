@@ -57,6 +57,10 @@ impl Store {
         self.0.lock().unwrap().query_row("SELECT v FROM kv WHERE k=?", [k], |r| r.get(0)).optional().ok().flatten()
     }
 
+    pub fn unset(&self, k: &str) {
+        let _ = self.0.lock().unwrap().execute("DELETE FROM kv WHERE k=?", [k]);
+    }
+
     pub fn set(&self, k: &str, v: &str) {
         let _ = self.0.lock().unwrap().execute("INSERT OR REPLACE INTO kv VALUES(?,?)", [k, v]);
     }

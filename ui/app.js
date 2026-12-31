@@ -87,14 +87,15 @@ function body() {
   lay();
 }
 const listed = () => pick(v.page === 'find' ? (res?.ids || []).map(i => byId.get(i)).filter(Boolean) : works, S, { ...v, ext: v.page === 'new' ? ext() : null, dirs: S.deep || v.q ? v.dir && under(folders, v.dir) : new Set([v.dir]) });
-const more = () => v.page === 'find' && res && !res.end ? `<button class="more tool" data-a="next60">続きを読む</button>` : v.page === 'new' && !ended ? `<button class="more tool ${busy ? 'spin' : ''}" data-a="older">${busy === 'older' ? '読み込み中' : '前の新着を読む'}</button>` : '';
+const more = () => v.page === 'find' && res && !res.end ? `<button class="more tool" data-a="next60">続きを読む</button>` : v.page === 'new' && hunt ? `<button class="more tool" data-a="halt">止める（${found() - hunt.from}作品を確認）</button>` : v.page === 'new' && ended && uid ? '<p class="none">これより前の新着はない</p>' : v.page === 'new' && !ended ? `<button class="more tool ${busy ? 'spin' : ''}" data-a="older">${busy === 'older' ? '読み込み中' : '前の新着を読む'}</button>` : '';
 // Works added at the end leave the cards above untouched. Anything else is drawn afresh.
 function grow() {
   const g = $('.grid'), next = listed();
   if (!g || next.length < list.length || list.some((w, i) => w.id !== next[i].id)) return draw();
   list = next; head(); spots = place(list, g.clientWidth, S.n, 50 + 16, cutAt()); g.style.height = spots.height + 'px'; paint();
-  $('[data-a=older],[data-a=next60]')?.remove(); $('#view').insertAdjacentHTML('beforeend', more());
+  foot();
 }
+function foot() { $('#view>:is([data-a=older],[data-a=next60],[data-a=halt])')?.remove(); $('#view').insertAdjacentHTML('beforeend', more()); }
 const cutAt = () => v.page === 'new' ? list.findIndex(w => w.id <= seenTo) : -1;
 // Positions are worked out for everything; only the cards near the screen exist.
 function lay() {
@@ -368,11 +369,21 @@ async function run(name, fn) {
   await reload(); await shelve(); redraw(); if (name !== 'older') onward(); return ok;
 }
 // Reaching the end reads further back. When that keeps bringing nothing for the tab on screen, or fails, it stops and leaves the button.
-let empty = 0;
+// Pressing the button instead goes on until the screen is full, the feed ends, or HUNT pages have been read.
+let empty = 0, hunt = null;
+const HUNT = 40, found = () => works.filter(w => w.feed).length;
 const DRY = 3, atEnd = () => { const t = $('#view'); return t.scrollTop > 0 && t.scrollTop + t.clientHeight > t.scrollHeight - 600; };
 async function older() {
   const n = list.length, where = v.ex, ok = await run('older', () => invoke('older')); if (ok == null) return;
-  if (where === v.ex && v.page === 'new') empty = !ok ? DRY : list.length > n ? 0 : empty + 1;
+  const here = where === v.ex && v.page === 'new';
+  if (here) empty = !ok ? DRY : list.length > n ? 0 : empty + 1;
+  if (hunt) {
+    const t = $('#view'), h = hunt; h.left--;
+    if (here && ok && !ended && h.left > 0 && t.scrollTop + t.clientHeight > t.scrollHeight - 600) return older();
+    hunt = null; empty = DRY;
+    if (here) { foot(); if (ok && list.length <= h.had) toast(`${found() - h.from}作品を確認、一致なし`); }
+    return;
+  }
   onward();
 }
 const onward = () => { if (v.page === 'new' && uid && !ended && !busy && !cur && !v.q && empty < DRY && atEnd()) older(); };
@@ -410,7 +421,7 @@ document.addEventListener('click', e => {
     star() { w.star = w.star === +d.n ? 0 : +d.n; invoke('star', { id: w.id, n: w.star }); if (cur === w) side(); if (v.page === 'mark' && S.sort === 'star' && !cur) draw(); else refresh(w); },
     sort() { menu(Object.entries(SORT).map(([k, s]) => mi(k, s[0], k === S.sort ? 'on' : '')).join(''), x, y, k => { S.sort = k; S.desc = !['user', 'title'].includes(k); save(); go(); }); },
     dir() { S.desc = !S.desc; save(); go(); }, bt() { v.tag = v.tag === d.t ? null : d.t; go(); },
-    sync() { v.page === 'mark' ? syncMarks() : sync(); }, older() { empty = 0; older(); },
+    sync() { v.page === 'mark' ? syncMarks() : sync(); }, older() { if (busy) return; empty = 0; hunt = { left: HUNT, from: found(), had: list.length }; older(); }, halt() { hunt = null; empty = DRY; foot(); },
     again() { find(d.t); }, forget() { S.past = S.past.filter(t => t !== d.t); save(); head(); }, next60: nextPage, wide() { find(v.q.trim()); }, play() { toggle?.(); },
     target() { menu(Object.entries(FIND).map(([k, t]) => mi(k, t, k === S.target ? 'on' : '')).join(''), x, y, k => { S.target = k; redo(); }); },
     age() { menu(Object.entries(AGE).map(([k, t]) => mi(k, t, k === S.mode ? 'on' : '')).join(''), x, y, k => { S.mode = k; redo(); }); }, old() { S.old = !S.old; redo(); },

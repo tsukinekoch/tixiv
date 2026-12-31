@@ -146,5 +146,27 @@ nav .upd{align-self:center;height:36px;margin:0 12px;border-radius:18px;flex:non
 .fab{position:fixed;z-index:1;right:24px;bottom:24px;width:58px;height:58px;display:grid;place-items:center;border-radius:50%;background:var(--pop);border:1px solid var(--line);box-shadow:0 4px 14px #0005}.fab svg{width:28px;height:28px}.fab[aria-pressed=true] svg{fill:#ff5d73;stroke:#ff5d73}
 .others{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:4px}.others button{aspect-ratio:1;background:var(--side);overflow:hidden}.others img{width:100%;height:100%;display:block;object-fit:contain}
 #toast{bottom:76px}
-/* On a narrow bar the two icons stay beside the title. */
-@media(max-width:760px){.bar h1{order:-2;width:auto;flex:1 1 calc(100% - 100px)}.bar>.side{order:-1}}
+/* On a narrow bar the icons stay beside the title. */
+@media(max-width:760px){.bar h1{order:-2;width:auto;flex:1 1 calc(100% - 140px)}.bar>.side{order:-1}}
+
+/* ---- one size for parts of the same rank: a name never decides how wide its button is. Long names end in "…" and show whole on hover. */
+:root{--unit:144px}
+.tool,.chip,.find,.sw,.seg button,.path>button:not(.chip,.sw){height:36px}.chip,.tool,.tabs button,.seg button{font-size:13px}
+.bar>.tool,.chip,.act .tool,#big .act .tool,.opt .tool{width:var(--unit);max-width:none;padding:0 12px;justify-content:space-between}
+.chip:not(:has(em,svg)),.act .tool,.opt .tool,.bar>[data-a=old],.path .chip{justify-content:center}
+.bar>[data-a=sync],.bar>[data-a=dir],.chip[data-a=addtag]{width:36px;padding:0;justify-content:center}.side button{width:36px}
+.chip.two{padding:0}.two button:first-child{flex:1;display:flex;align-items:center;gap:6px;padding:0 2px 0 12px}.two button+button{flex:none;width:30px;padding:0;display:grid;place-items:center}
+.chip em{font-style:normal;font-size:12px;color:var(--sub);font-variant-numeric:tabular-nums}.chip small,.chip em,.chip svg.i{flex:none}
+.tabs button{width:120px;padding:0 10px;justify-content:center}.tabs button span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.tabs b{flex:none}.tabs [data-a=newex]{width:48px}
+.seg button{width:112px;padding:0;justify-content:center}
+.foot .more,.more{width:280px;justify-content:center}.more span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+nav .upd{width:var(--unit);justify-content:center;padding:0}.pri{min-width:112px;text-align:center}#menu{width:260px}
+#big .tg .chip{width:auto;height:28px}#menu .sug .chip{width:calc(50% - 3px);justify-content:flex-start}
+@container main (max-width:1140px){.bar>.wide{flex:1 1 calc(100% - 90px)}}
+/* Choosing works: a ring on every picture, no heart to hit by mistake. */
+.picks{align-items:center}.picks>b{width:110px;font-size:13px;font-variant-numeric:tabular-nums}.chip:disabled{opacity:.45;cursor:default}.chip.go:not(:disabled){background:var(--ac);color:var(--on);font-weight:700}.side [aria-pressed=true]{background:var(--sel);color:var(--ac)}
+.picking .hrt,.picking .hrt:not([aria-pressed=true]){display:none}.picking .pic::before{content:"";position:absolute;z-index:1;top:7px;left:7px;width:22px;height:22px;border-radius:50%;border:2px solid #fff;background:#0005;box-shadow:0 0 3px #0008}
+.picking .w.sel .pic::before{background:var(--ac) radial-gradient(circle,var(--on) 0 4px,transparent 5px);border-color:var(--on)}
+.kept{position:absolute;left:6px;bottom:6px;color:#fff;pointer-events:none}.kept svg.i{width:18px;height:18px;filter:drop-shadow(0 0 2px #000c)}
+/* The actions for chosen works stay on one line and shrink alike. */
+.picks .chip{flex:0 1 var(--unit);padding:0;justify-content:center}@container main (max-width:780px){.picks>b{width:100%}.picks .chip{flex:1 1 0}}

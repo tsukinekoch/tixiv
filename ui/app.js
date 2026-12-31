@@ -8,6 +8,7 @@ const P = {
   find: '<circle cx="11" cy="11" r="6"/><path d="m16 16 4 4"/>', plus: '<path d="M12 5v14M5 12h14"/>', x: '<path d="m6 6 12 12M18 6 6 18"/>', down: '<path d="m7 10 5 5 5-5"/>',
   up: '<path d="M12 19V5M6 11l6-6 6 6"/>', dn: '<path d="M12 5v14M6 13l6 6 6-6"/>', l: '<path d="m15 5-7 7 7 7"/>', r: '<path d="m9 5 7 7-7 7"/>',
   back: '<path d="M20 12H4.500M11 5.500 4.500 12l6.500 6.500"/>',
+  check: '<circle cx="12" cy="12" r="8.500"/><path d="m8.200 12.200 2.700 2.700 5-5.500"/>',
   gear: '<path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.500"/><circle cx="8" cy="17" r="2.500"/>',
   world: '<circle cx="12" cy="12" r="8.5"/><path d="M3.500 12h17M12 3.500c5 5 5 12 0 17M12 3.500c-5 5-5 12 0 17"/>', play: '<path d="M8 5v14l11-7Z"/>', pause: '<path d="M8 5v14M16 5v14"/>', star: '<path d="m12 4 2.5 5.2 5.5.8-4 4 1 5.700-5-2.700-5 2.700 1-5.700-4-4 5.500-.8Z"/>', sync: '<path d="M19 8a8 8 0 1 0 1 6M20 4v5h-5"/>', out: '<path d="M10 5H5v14h14v-5M14 5h5v5M19 5l-8 8"/>',
 };
@@ -19,7 +20,7 @@ const SAY = {
 const say = e => SAY[e] || `うまくいかなかった（${e}）`;
 let settled = false, S = defaults(), works = [], byId = new Map(), uid = null, seenTo = 0, ended = false, busy = '', note = '', newer = null, got = null;
 let seeking = false, res = null;   // the search on screen: { word, ids, total, page, end }
-let folders = [], sel = new Set(), anchor = null, drag = null;   // the shelf
+let folders = [], sel = new Set(), anchor = null, drag = null, picking = false;   // the shelf, and the works chosen in any list
 const touch = matchMedia('(hover:none)').matches;   // a phone: no pointer to hover or drag with
 const v = { dir: 0, page: 'new', ex: 0, q: '', tag: null };
 let list = [], spots = { at: [] }, cur = null, undo = null, tm;
@@ -40,7 +41,7 @@ const allUsers = () => { const m = new Map(); for (const w of works) if (w.uid &
 const stars = n => `<div class="stars">${[1, 2, 3, 4, 5].map(i => `<button data-a="star" data-n="${i}" class="${i <= n ? 'on' : ''}" aria-label="評価${i}">${ic('star')}</button>`).join('')}</div>`;
 const src = u => esc(convertFileSrc(u, 'pximg'));
 const pic = w => w.gone && !w.url ? '<span class="lost">見られない作品</span>' : `<img src="${src(thumb(w.url))}" data-alt="${src(w.url)}" alt="" draggable="false">`;
-const card = w => `<div class="shot"><button class="pic" data-a="open" aria-label="${esc(w.t || '作品')}を開く">${pic(w)}</button>${w.k === 2 ? '<span class="pg">うごイラ</span>' : w.n > 1 ? `<span class="pg">${w.n}枚</span>` : ''}<button class="hrt" data-a="mark" aria-pressed="${w.bid != null}" aria-label="ブックマーク">${ic('heart')}</button></div>${look(S, 'names') === 'on' ? `<h2>${esc(w.t)}</h2><button class="by" data-a="user">${esc(w.u)}</button>` : ''}${v.page === 'mark' ? stars(w.star) : ''}`;
+const card = w => `<div class="shot"><button class="pic" data-a="open" aria-label="${esc(w.t || '作品')}を開く">${pic(w)}</button>${w.k === 2 ? '<span class="pg">うごイラ</span>' : w.n > 1 ? `<span class="pg">${w.n}枚</span>` : ''}<button class="hrt" data-a="mark" aria-pressed="${w.bid != null}" aria-label="ブックマーク">${ic('heart')}</button>${w.shelf === 0 && v.page !== 'shelf' ? `<span class="kept" title="棚にある">${ic('shelf')}</span>` : ''}</div>${look(S, 'names') === 'on' ? `<h2>${esc(w.t)}</h2><button class="by" data-a="user">${esc(w.u)}</button>` : ''}${v.page === 'mark' ? stars(w.star) : ''}`;
 
 const NAV = [['new', '新着', 'new'], ['find', '検索', 'world'], ['shelf', '棚', 'shelf'], ['mark', 'ブックマーク', 'heart']], ASIDE = [['block', 'ブロック', 'block'], ['set', '設定', 'gear']];
 function nav() {
@@ -52,25 +53,28 @@ function head() {
   $('#bar').innerHTML = `<h1>${[...NAV, ...ASIDE].find(x => x[0] === p)[1]}</h1>` + (p === 'block' || p === 'set' ? '' : p === 'find' ? `<form class="find wide" id="ask">${ic('find')}<input id="word" list="dl-word" value="${esc(v.word || '')}" aria-label="pixivで検索" spellcheck="false" autocomplete="off"></form><datalist id="dl-word">${allTags().slice(0, 1000).map(t => `<option value="${esc(t)}">`).join('')}</datalist><button class="tool" data-a="target">${FIND[S.target]}${ic('down')}</button><button class="tool" data-a="age">${AGE[S.mode]}${ic('down')}</button><button class="tool" data-a="old" aria-label="${S.old ? '古い順' : '新しい順'}">${S.old ? '古い順' : '新しい順'}</button>${across()}` :
     (p === 'new' || p === 'mark' ? `<button class="tool ${busy ? 'spin' : ''}" data-a="sync" aria-label="更新" title="更新 (F5)">${ic('sync')}</button>` : '') +
     (p === 'mark' ? `<button class="tool" data-a="sort">${SORT[S.sort][0]}${ic('down')}</button><button class="tool" data-a="dir" aria-label="${S.desc ? '降順' : '昇順'}">${ic(S.desc ? 'dn' : 'up')}</button>` : '') +
-    `${across()}<label class="find">${ic('find')}<input id="q" value="${esc(v.q)}" placeholder="作品・作者・タグ" spellcheck="false"></label>`) + `<span class="side">${ASIDE.map(([k, t, i]) => `<button data-p="${k}" aria-label="${t}" title="${t}" ${k === p ? 'aria-current="page"' : ''}>${ic(i)}</button>`).join('')}</span>`;
+    `${across()}<label class="find">${ic('find')}<input id="q" value="${esc(v.q)}" placeholder="作品・作者・タグ" spellcheck="false"></label>`) + `<span class="side">${uid && p !== 'block' && p !== 'set' ? `<button data-a="pick" aria-label="選ぶ" title="選ぶ" aria-pressed="${picking || sel.size > 0}">${ic('check')}</button>` : ''}${ASIDE.map(([k, t, i]) => `<button data-p="${k}" aria-label="${t}" title="${t}" ${k === p ? 'aria-current="page"' : ''}>${ic(i)}</button>`).join('')}</span>`;
   // A finished sync redraws the bar; whatever is being typed stays.
   const again = typed && $('#bar').querySelector('#' + CSS.escape(typed.id || '-'));
   if (again) { again.value = typed.value; again.focus(); again.setSelectionRange?.(typed.a, typed.b); }
   let s = '';
   if (p === 'new') {
-    s = `<div class="tabs" role="tablist"><button role="tab" data-e="0" aria-selected="${!v.ex}">すべて</button>${S.ext.map((e, i) => `<button role="tab" data-e="${i + 1}" aria-selected="${v.ex === i + 1}">${esc(e.n)}<b>${fresh(e) || ''}</b></button>`).join('')}<button data-a="newex" aria-label="抽出を追加">${ic('plus')}</button></div>`;
+    s = `<div class="tabs" role="tablist"><button role="tab" data-e="0" aria-selected="${!v.ex}">すべて</button>${S.ext.map((e, i) => `<button role="tab" data-e="${i + 1}" aria-selected="${v.ex === i + 1}" title="${esc(e.n)}"><span>${esc(e.n)}</span><b>${fresh(e) || ''}</b></button>`).join('')}<button data-a="newex" aria-label="抽出を追加">${ic('plus')}</button></div>`;
     const e = ext();
-    const off = e?.s ? takenOff(e).length : 0;
-    if (e) s += `<div class="rule">${e.tags.map(t => { const j = isJust(e, t); return `<span class="chip two word"><button data-a="exact" data-t="${esc(t)}" aria-pressed="${j}" aria-label="${esc(t)} 完全一致"><span>${esc(t)}</span><small>${j ? '完全' : '部分'}</small></button><button data-a="untag" data-t="${esc(t)}" aria-label="${esc(t)}を外す">${ic('x')}</button></span>`; }).join('')}<button class="chip" data-a="addtag" aria-label="タグを追加">${ic('plus')}</button>${e.tags.length > 1 ? `<button class="sw" role="switch" aria-checked="${!!e.all}" data-a="all">全部のタグに一致<i></i></button>` : ''}<button class="sw" role="switch" aria-checked="${!!e.s}" data-a="auto">棚に自動で入れる<i></i></button>${e.s && e.tags.length > 1 ? `<button class="chip" data-a="every" aria-label="棚に入れる条件 ${EVERY[+!!e.every]}">${EVERY[+!!e.every]}${ic('down')}</button>` : ''}${e.s ? `<button class="chip" data-a="dest" aria-label="入れ先 ${esc(dirName(dest(e)))}">${ic(dest(e) ? 'dir' : 'shelf')}<span>${esc(dirName(dest(e)))}</span>${ic('down')}</button>` : ''}${off ? `<button class="chip" data-a="putback">棚から外した${off}個を入れる</button>` : ''}</div>`;
+    if (e) s += `<div class="rule">${e.tags.map(t => { const j = isJust(e, t); return `<span class="chip two word" title="${esc(t)}"><button data-a="exact" data-t="${esc(t)}" aria-pressed="${j}" aria-label="${esc(t)} 完全一致"><span>${esc(t)}</span><small>${j ? '完全' : '部分'}</small></button><button data-a="untag" data-t="${esc(t)}" aria-label="${esc(t)}を外す">${ic('x')}</button></span>`; }).join('')}<button class="chip" data-a="addtag" aria-label="タグを追加">${ic('plus')}</button>${e.tags.length > 1 ? `<button class="sw" role="switch" aria-checked="${!!e.all}" data-a="all">全部のタグに一致<i></i></button>` : ''}</div>`;
   }
-  if (p === 'shelf' && uid) s = `<div class="rule path"><button data-a="cd" data-f="0" ${v.dir ? '' : 'aria-current="true"'}>棚</button>${path(folders, v.dir).map(f => `${ic('r')}<button data-a="${f.id === v.dir ? 'dirmenu' : 'cd'}" data-f="${f.id}" ${f.id === v.dir ? 'aria-current="true"' : ''}><span>${esc(f.n)}</span>${f.id === v.dir ? ic('down') : ''}</button>`).join('')}<button class="chip" data-a="mkdir">${ic('plus')}フォルダ</button>${(n => n > sel.size ? `<button class="chip" data-a="selall">すべて選ぶ</button>` : '')(listed().length)}${sel.size ? `<span class="sum">${sel.size}個を選択</span><button class="chip" data-a="moveto">${ic('dir')}フォルダに移す</button><button class="chip red" data-a="takeoff">棚から外す</button><button class="chip" data-a="unsel">選択を解除</button>` : folders.some(f => f.up === v.dir) ? `<button class="sw" role="switch" aria-checked="${!!S.deep}" data-a="deep">中のフォルダの作品も表示<i></i></button>` : ''}</div>`;
-  if (p === 'find' && S.past.length) s = `<div class="rule">${S.past.map(t => `<span class="chip two" ${res?.word === t ? 'aria-current="true"' : ''}><button data-a="again" data-t="${esc(t)}">${esc(t)}</button><button data-a="forget" data-t="${esc(t)}" aria-label="${esc(t)}を消す">${ic('x')}</button></span>`).join('')}${res ? `<span class="sum">${res.total.toLocaleString()}個</span>` : ''}</div>`;
+  if (p === 'shelf' && uid) s = `<div class="rule path"><button data-a="cd" data-f="0" ${v.dir ? '' : 'aria-current="true"'}>棚</button>${path(folders, v.dir).map(f => `${ic('r')}<button data-a="${f.id === v.dir ? 'dirmenu' : 'cd'}" data-f="${f.id}" ${f.id === v.dir ? 'aria-current="true"' : ''}><span>${esc(f.n)}</span>${f.id === v.dir ? ic('down') : ''}</button>`).join('')}<button class="chip" data-a="mkdir">${ic('plus')}フォルダ</button>${folders.some(f => f.up === v.dir) ? `<button class="sw" role="switch" aria-checked="${!!S.deep}" data-a="deep">中のフォルダの作品も表示<i></i></button>` : ''}</div>`;
+  if (p === 'find' && S.past.length) s = `<div class="rule">${S.past.map(t => `<span class="chip two" title="${esc(t)}" ${res?.word === t ? 'aria-current="true"' : ''}><button data-a="again" data-t="${esc(t)}"><span>${esc(t)}</span></button><button data-a="forget" data-t="${esc(t)}" aria-label="${esc(t)}を消す">${ic('x')}</button></span>`).join('')}${res ? `<span class="sum">${res.total.toLocaleString()}個</span>` : ''}</div>`;
   if (p === 'mark') {
     const c = new Map();
     for (const w of works) if (w.bid != null) for (const t of w.tags) c.set(t, (c.get(t) || 0) + 1);
     const top = [...c].sort((a, b) => b[1] - a[1]).slice(0, 14);
     if (v.tag && !top.some(x => x[0] === v.tag)) top.unshift([v.tag, c.get(v.tag) || 0]);
-    s = `<div class="rule">${top.map(([t, n]) => `<button class="chip" data-a="bt" data-t="${esc(t)}" aria-pressed="${v.tag === t}">${esc(t)} ${n}</button>`).join('')}</div>`;
+    s = `<div class="rule">${top.map(([t, n]) => `<button class="chip" data-a="bt" data-t="${esc(t)}" aria-pressed="${v.tag === t}" title="${esc(t)}"><span>${esc(t)}</span><em>${n}</em></button>`).join('')}</div>`;
+  }
+  if (picking || sel.size) {
+    const none = sel.size ? '' : 'disabled';
+    s += `<div class="rule picks"><b>${sel.size}個を選択</b><button class="chip" data-a="selall" ${listed().length > sel.size ? '' : 'disabled'}>すべて選ぶ</button>${p === 'shelf' ? `<button class="chip" data-a="moveto" ${none}>フォルダに移す</button><button class="chip red" data-a="takeoff" ${none}>棚から外す</button>` : `<button class="chip go" data-a="keep" ${none}>棚に入れる</button>`}<button class="chip" data-a="unsel">やめる</button></div>`;
   }
   $('#sub').innerHTML = s;
 }
@@ -87,7 +91,7 @@ function body() {
   }
   list = listed();
   const boxes = v.page === 'shelf' && !v.q ? dirs() : '';
-  view.innerHTML = boxes + (list.length ? '<div class="grid"></div>' : boxes ? '' : `<p class="none">${busy && v.page !== 'find' || seeking && v.page === 'find' ? '読み込み中' : v.page === 'find' && !res ? '' : '作品がない'}</p>`) + (v.q ? `<button class="more tool" data-a="wide">${ic('world')}pixiv全体で「${esc(v.q)}」を検索</button>` : '') + more();
+  view.innerHTML = boxes + (list.length ? '<div class="grid"></div>' : boxes ? '' : `<p class="none">${busy && v.page !== 'find' || seeking && v.page === 'find' ? '読み込み中' : v.page === 'find' && !res ? '' : '作品がない'}</p>`) + (v.q ? `<button class="more tool" data-a="wide">${ic('world')}<span>pixiv全体で「${esc(v.q)}」を検索</span></button>` : '') + more();
   lay();
 }
 const listed = () => pick(v.page === 'find' ? (res?.ids || []).map(i => byId.get(i)).filter(Boolean) : works, S, { ...v, ext: v.page === 'new' ? ext() : null, dirs: S.deep || v.q ? v.dir && under(folders, v.dir) : new Set([v.dir]) });
@@ -128,14 +132,14 @@ function paint() {
     if (near && !e) {
       const d = document.createElement('article'); d.className = 'w'; d.dataset.i = i; d.dataset.w = list[i].id;
       d.style.cssText = `width:${p.w}px;left:${p.x}px;top:${p.y}px;--ph:${p.h}px`; d.innerHTML = card(list[i]);
-      if (v.page === 'shelf') { d.draggable = !touch; d.classList.toggle('sel', sel.has(list[i].id)); }
+      d.classList.toggle('sel', sel.has(list[i].id)); if (v.page === 'shelf') d.draggable = !touch;
       // Keep the reading order for the Tab key while cards come and go.
       g.insertBefore(d, [...g.children].find(x => +x.dataset.i > i) || null);
     } else if (!near && e) e.remove();
   });
 }
 function refresh(w) { const e = $(`.w[data-w="${w.id}"]`); if (e) e.innerHTML = card(w); }
-const draw = () => { const y = $('#view').scrollTop; head(); body(); $('#view').scrollTop = y; paint(); if (cur) side(); };
+const draw = () => { const y = $('#view').scrollTop; head(); body(); $('#view').classList.toggle('picking', picking || sel.size > 0); $('#view').scrollTop = y; paint(); if (cur) side(); };
 const go = () => { leave($('#view').scrollTop); draw(); $('#view').scrollTop = 0; paint(); };
 
 // ---- back and forward, like a browser: the side buttons of a mouse, or Alt with an arrow
@@ -144,6 +148,7 @@ const spot = () => ({ page: v.page, dir: v.page === 'shelf' ? v.dir : 0, ex: v.p
 const same = (a, b) => ['page', 'dir', 'ex', 'q', 'tag', 'word'].every(k => a[k] === b[k]);
 function leave(y) {
   const now = spot(); if (here && same(here, now)) { here.res = now.res; return; }
+  unpick();
   if (here) { past = [...past.slice(-49), { ...here, y }]; ahead = []; }
   here = now;
 }
@@ -156,12 +161,12 @@ function travel(from, to) {
     Object.assign(v, { page: e.page, q: e.q, tag: e.tag, ex: S.ext.findIndex(x => x.n === e.ex) + 1 });
     if (e.page === 'shelf') v.dir = e.dir;
     if (e.page === 'find') { v.word = e.word; res = e.res || (res?.word === e.word ? res : null); }
-    clearTimeout(typing); document.activeElement?.blur(); sel.clear(); draw(); $('#view').scrollTop = e.y; paint();
+    clearTimeout(typing); document.activeElement?.blur(); unpick(); draw(); $('#view').scrollTop = e.y; paint();
     if (e.page === 'find' && !res && e.word) find(e.word);
     return;
   }
 }
-function back() { if (!$('#menu').hidden) $('#menu').hidden = true; else if (cur) shut(); else travel(past, ahead); }
+function back() { if (!$('#menu').hidden) $('#menu').hidden = true; else if (cur) shut(); else if (picking || sel.size) { unpick(); marks(); } else travel(past, ahead); }
 function forward() { if ($('#menu').hidden && !cur) travel(ahead, past); }
 document.addEventListener('mousedown', e => { if (e.button > 2) e.preventDefault(); });
 document.addEventListener('mouseup', e => { if (e.button === 3 || e.button === 4) { e.preventDefault(); e.button === 3 ? back() : forward(); } });
@@ -178,14 +183,14 @@ function dress() {
 }
 
 // ---- folders of the shelf. Only the ledger on this computer changes.
-const dirName = id => folders.find(f => f.id === id)?.n || '棚', dest = e => (folders.some(f => f.id === e.to) ? e.to : 0);
+const dirName = id => folders.find(f => f.id === id)?.n || '棚';
 function dirs() {
   const no = blocker(S), own = new Map();
   for (const w of works) if (w.shelf === 0 && !w.gone && !no(w)) { const k = w.dir || 0; own.has(k) ? own.get(k).push(w) : own.set(k, [w]); }
   const l = inside(folders, v.dir).map(f => { const a = [...under(folders, f.id)].flatMap(i => own.get(i) || []); return `<button class="dir" data-a="cd" data-f="${f.id}" draggable="true">${a[0] ? `<img src="${src(thumb(a[0].url))}" data-alt="${src(a[0].url)}" alt="" draggable="false">` : ic('dir')}<span>${esc(f.n)}</span><b>${a.length}</b></button>`; });
   return l.length ? `<div class="dirs">${l.join('')}</div>` : '';
 }
-const cd = id => { v.dir = id; v.q = ''; sel.clear(); go(); };
+const cd = id => { v.dir = id; v.q = ''; unpick(); go(); };
 const askName = (x, y, was, fn) => { menu(`<form><input aria-label="フォルダの名前" placeholder="フォルダの名前" maxlength="80" value="${esc(was)}" spellcheck="false"><button class="pri">${was ? '変更' : '作成'}</button></form>`, x, y, fn); $('#menu input').select(); };
 async function mkdir(up, name) {
   const n = freeName(folders, up, name), id = await invoke('folder', { id: null, parent: up, name: n });
@@ -203,35 +208,34 @@ async function moveDir(id, up) {
 }
 // What was inside moves up one level, in the ledger and here alike.
 async function dropDir(id) {
-  const f = folders.find(x => x.id === id), kids = folders.filter(x => x.up === id), held = works.filter(w => w.dir === id).map(w => w.id), tabs = S.ext.filter(e => e.to === id);
+  const f = folders.find(x => x.id === id), kids = folders.filter(x => x.up === id), held = works.filter(w => w.dir === id).map(w => w.id);
   await invoke('drop_folder', { id });
   folders = folders.filter(x => x !== f); for (const k of kids) k.up = f.up; for (const i of held) byId.get(i).dir = f.up;
-  for (const e of tabs) e.to = f.up; if (tabs.length) save();
-  if (v.dir === id) v.dir = f.up; sel.clear(); draw();
+  if (v.dir === id) v.dir = f.up; unpick(); draw();
   toast(`「${f.n}」を削除（中身は「${dirName(f.up)}」に移した）`, async () => {
     try {
       await invoke('folder', { id, parent: f.up, name: f.n }); folders.push(f);
       for (const k of kids) await setDir(k, id, k.n);
       const back = held.filter(i => byId.get(i)?.shelf === 0); if (back.length) await invoke('shelve', { ids: back, byHand: true, folder: id });
-      for (const i of back) byId.get(i).dir = id; for (const e of tabs) e.to = id; if (tabs.length) save();
+      for (const i of back) byId.get(i).dir = id;
     } catch (e) { fail(e); } draw();
   });
 }
-async function put(ids, to) {
+async function put(ids, to, had = 0) {
   const was = ids.map(i => byId.get(i)).filter(w => w && !(w.shelf === 0 && (w.dir || 0) === to)).map(w => [w.id, w.shelf, w.dir || 0]); if (!was.length) return;
   const set = async (l, f) => { if (l.length) await invoke('shelve', { ids: l, byHand: true, folder: f }); for (const i of l) Object.assign(byId.get(i), { shelf: 0, dir: f }); };
-  await set(was.map(x => x[0]), to); sel.clear(); draw();
-  toast(`${was.length > 1 ? was.length + '個を' : ''}「${dirName(to)}」に${was.every(x => x[1] === 0) ? '移した' : '入れた'}`, async () => {
+  await set(was.map(x => x[0]), to); unpick(); draw();
+  toast(`${was.length > 1 ? was.length + '個を' : ''}「${dirName(to)}」に${was.every(x => x[1] === 0) ? '移した' : '入れた'}${had ? `（${had}個は棚にある）` : ''}`, async () => {
     try { for (const f of new Set(was.map(x => x[2]))) await set(was.filter(x => x[1] === 0 && x[2] === f).map(x => x[0]), folders.some(x => x.id === f) ? f : 0); await off(was.filter(x => x[1] === 1).map(x => x[0])); await clear(was.filter(x => x[1] == null).map(x => x[0])); } catch (e) { fail(e); } draw();
   });
 }
 async function off(ids) { if (ids.length) await invoke('unshelve', { ids }); for (const i of ids) byId.get(i).shelf = 1; }
-// Undoing an addition of a work that was never on the shelf leaves no trace, so a tab can still add it later.
+// Undoing an addition of a work that was never on the shelf leaves no trace.
 async function clear(ids) { if (ids.length) await invoke('undo_shelve', { ids }); for (const i of ids) Object.assign(byId.get(i), { shelf: null, dir: 0 }); }
 async function takeOff(ids) {
-  await off(ids); sel.clear(); draw();
+  await off(ids); unpick(); draw();
   toast(`${ids.length}個を棚から外した`, async () => {
-    try { for (const [folder, l] of Map.groupBy(ids, i => dest({ to: byId.get(i).dir }))) { await invoke('shelve', { ids: l, byHand: true, folder }); for (const i of l) Object.assign(byId.get(i), { shelf: 0, dir: folder }); } } catch (e) { fail(e); } draw();
+    try { for (const [folder, l] of Map.groupBy(ids, i => folders.some(f => f.id === byId.get(i).dir) ? byId.get(i).dir : 0)) { await invoke('shelve', { ids: l, byHand: true, folder }); for (const i of l) Object.assign(byId.get(i), { shelf: 0, dir: folder }); } } catch (e) { fail(e); } draw();
   });
 }
 // `not` is a folder being moved: it cannot go inside itself.
@@ -254,8 +258,15 @@ function choose(w, range) {
   if (range && a >= 0) for (const x of list.slice(Math.min(a, b), Math.max(a, b) + 1)) sel.add(x.id); else { sel.has(w.id) ? sel.delete(w.id) : sel.add(w.id); anchor = w.id; }
   marks();
 }
+const unpick = () => { sel.clear(); picking = false; };
+// Works already on the shelf stay in their folders; sorting them is done there.
+function keep(ids, x, y) {
+  const l = ids.filter(i => { const w = byId.get(i); return w && !w.gone && w.shelf !== 0; }), had = ids.length - l.length;
+  if (!l.length) return toast('もう棚にある');
+  pickDir(x, y, to => put(l, to, had).catch(fail));
+}
 const all = () => { for (const w of list) sel.add(w.id); marks(); };
-function marks() { head(); for (const e of document.querySelectorAll('.w')) e.classList.toggle('sel', sel.has(+e.dataset.w)); }
+function marks() { head(); $('#view').classList.toggle('picking', picking || sel.size > 0); for (const e of document.querySelectorAll('.w')) e.classList.toggle('sel', sel.has(+e.dataset.w)); }
 const target = e => {
   const t = drag && e.target.closest?.('.dir,.path [data-f]'); if (!t) return null;
   return drag.dir && under(folders, drag.dir).has(+t.dataset.f) ? null : t;
@@ -376,16 +387,9 @@ function menu(html, x, y, fn) {
 const mi = (i, t, c = '') => `<button class="m ${c}" role="menuitem" data-i="${esc(i)}">${esc(t)}</button>`;
 
 // ---- actions
-// A looser tab can fill the shelf at once, so undoing takes those works off again as if they had never been there.
-async function change(text, fn) {
+function change(text, fn) {
   const old = structuredClone(S), ex = v.ex; fn(); save(); draw();
-  try {
-    const put = await shelve(); if (put.length) draw();
-    toast(put.length ? `${text}（棚に${put.length}個）` : text, async () => {
-      S = { ...old, look: S.look }; v.ex = ex; save();
-      try { await clear(put); } catch (e) { fail(e); } draw();
-    });
-  } catch (e) { fail(e); }
+  toast(text, () => { S = { ...old, look: S.look }; v.ex = ex; save(); draw(); });
 }
 function block(kind, x) {
   const count = () => { const no = blocker(S); return works.filter(w => w.feed && !w.gone && no(w)).length; }, before = count(), old = structuredClone(S);
@@ -396,25 +400,9 @@ function block(kind, x) {
 }
 function makeExt(t) {
   let i = S.ext.findIndex(e => e.tags.some(x => norm(x) === norm(t)));
-  if (i < 0) { S.ext.push({ n: t, tags: [t], s: false }); i = S.ext.length - 1; save(); }
+  if (i < 0) { S.ext.push({ n: t, tags: [t] }); i = S.ext.length - 1; save(); }
   Object.assign(v, { page: 'new', ex: i + 1, q: '' }); shut(); go();
 }
-// Fills the shelf from the switched-on tabs. This never touches pixiv.
-const EVERY = ['どれか1つに一致', '全部に一致'];
-const waiting = () => { const no = blocker(S); return works.filter(w => w.feed && !w.gone && w.shelf == null && !no(w)); };
-// Works that a tab would add, had the owner not taken them off. Only a press brings them back.
-const takenOff = e => { const no = blocker(S), on = matcher(e, e.every); return works.filter(w => w.feed && !w.gone && w.shelf === 1 && !no(w) && on(w)); };
-async function shelve() {
-  const on = S.ext.filter(e => e.s).map(e => [dest(e), matcher(e, e.every)]), by = new Map();
-  // The first tab that takes a work decides its folder.
-  if (on.length) for (const w of waiting()) {
-    const e = on.find(x => x[1](w)); if (!e) continue;
-    const to = e[0]; w.shelf = 0; w.dir = to; by.has(to) ? by.get(to).push(w.id) : by.set(to, [w.id]);
-  }
-  for (const [folder, ids] of by) await invoke('shelve', { ids, byHand: false, folder });
-  return [...by.values()].flat();
-}
-const askEvery = (e, x, y, fn) => { const l = waiting(); menu('<h3>棚に入れる作品</h3>' + EVERY.map((t, i) => `<button class="m ${e.s && +!!e.every === i ? 'on' : ''}" role="menuitem" data-i="${i}">${t}<em>${l.filter(matcher(e, !!i)).length}個</em></button>`).join(''), x, y, i => fn(i === '1')); };
 // A private bookmark taken off comes back private, by undoing or by pressing again.
 const sending = new Set(), wasHid = new Set();
 async function mark({ id }) {
@@ -433,7 +421,7 @@ async function run(name, fn) {
   if (busy) return; busy = name; const redraw = name === 'older' ? grow : draw; redraw();
   let ok = true; try { await fn(); } catch (e) { ok = false; fail(e); }
   busy = ''; note = ''; depth = 0;
-  await reload(); await shelve(); redraw(); if (name !== 'older') onward(); return ok;
+  await reload(); redraw(); if (name !== 'older') onward(); return ok;
 }
 // Reaching the end reads further back. When that keeps bringing nothing for the tab on screen, or fails, it stops and leaves the button.
 // Pressing the button instead goes on until the screen is full, the feed ends, or HUNT pages have been read.
@@ -487,10 +475,10 @@ document.addEventListener('click', e => {
   const b = e.target.closest('button'); if (e.composedPath().includes($('#menu'))) return; $('#menu').hidden = true;
   if (!b || b.closest('#menu,#toast')) return;
   const d = b.dataset, q = b.getBoundingClientRect(), x = q.left, y = q.bottom + 4, w = byId.get(+b.closest('[data-w]')?.dataset.w), ex = ext();
-  if (d.p) { if (d.p === v.page) v.dir = 0; sel.clear(); Object.assign(v, { page: d.p, q: '' }); go(); if (d.p === 'find' && !res) $('#word').focus(); return; }
+  if (d.p) { if (d.p === v.page) v.dir = 0; unpick(); Object.assign(v, { page: d.p, q: '' }); go(); if (d.p === 'find' && !res) $('#word').focus(); return; }
   if (d.e) { v.ex = +d.e; empty = 0; go(); return; }
   ({
-    login() { invoke('sign_in').catch(fail); }, open() { v.page === 'shelf' && (e.ctrlKey || e.shiftKey || sel.size) ? choose(w, e.shiftKey) : big(w.id); }, prev() { step(-1); }, next() { step(1); }, close: shut, web() { invoke('open_web', { id: w.id }).catch(fail); },
+    login() { invoke('sign_in').catch(fail); }, open() { !cur && (picking || sel.size || e.ctrlKey || e.shiftKey) ? choose(w, e.shiftKey) : big(w.id); }, prev() { step(-1); }, next() { step(1); }, close: shut, web() { invoke('open_web', { id: w.id }).catch(fail); },
     async update() { got = 0; nav(); S.resume = { ...spot(), res: null, y: $('#view').scrollTop }; await save(); try { await invoke('update', { version: newer }); } catch (e) { got = null; delete S.resume; save(); nav(); toast(e === 'net' ? 'GitHubにつながらず、更新できなかった' : say(e)); } },
     mark() { mark(w); }, tag() { tagMenu(d.t, x, y); },
     user() { menu(mi('s', 'この作者だけ') + '<hr>' + mi('b', 'ユーザーをブロック', 'red'), x, y, i => { if (i === 'b') block('user', { id: w.uid, n: w.u }); else { v.q = w.u; if (v.page === 'new') v.ex = 0; shut(); go(); } }); },
@@ -505,15 +493,11 @@ document.addEventListener('click', e => {
     untag() { change(ex.tags.length > 1 ? `「${d.t}」を外した` : `抽出「${ex.n}」を解除`, () => { ex.tags = ex.tags.filter(t => t !== d.t); ex.just = ex.just?.filter(t => t !== d.t); if (!ex.tags.length) { S.ext.splice(v.ex - 1, 1); v.ex = 0; } }); },
     all() { ex.all = !ex.all; save(); go(); },
     exact() { const j = isJust(ex, d.t); change(`「${d.t}」を${j ? '部分' : '完全'}一致に変更`, () => { ex.just = j ? ex.just.filter(t => norm(t) !== norm(d.t)) : [...(ex.just || []), d.t]; }); $('#view').scrollTop = 0; paint(); },
-    every() { askEvery(ex, x, y, every => { if (every !== !!ex.every) change(`${EVERY[+every]}する作品を棚に入れる`, () => { ex.every = every; }); }); },
-    auto() { if (ex.s) { ex.s = false; save(); head(); return; } const on = every => pickDir(x, y, to => change(`「${ex.n}」を棚に自動で入れる`, () => Object.assign(ex, { s: true, to, every }))); ex.tags.length > 1 ? askEvery(ex, x, y, on) : on(false); },
-    putback() { put(takenOff(ex).map(w => w.id), dest(ex)).catch(fail); },
-    dest() { pickDir(x, y, to => { ex.to = to; save(); head(); }); },
     look() { S.look = { ...S.look, [d.k]: d.x }; save(); dress().catch(fail); draw(); $(`[data-k="${d.k}"][data-x="${d.x}"]`)?.focus(); },
     async check() { b.disabled = true; const n = await lookout(); b.disabled = false; toast(n ? `${n}に更新できる` : newer ? `${newer}に更新できる` : '新しい版は見つからなかった'); },
     cd() { cd(+d.f); }, dirmenu() { dirMenu(+d.f, x, y); }, mkdir() { askName(x, y, '', n => mkdir(v.dir, n).then(draw, fail)); }, deep() { S.deep = !S.deep; save(); go(); },
     selall() { all(); }, takeoff() { takeOff([...sel]).catch(fail); },
-    moveto() { move([...sel], x, y); }, unsel() { sel.clear(); marks(); },
+    moveto() { move([...sel], x, y); }, keep() { keep([...sel], x, y); }, pick() { if (picking || sel.size) unpick(); else picking = true; marks(); }, unsel() { unpick(); marks(); },
     freeuser() { change('ブロックを解除', () => { S.users = S.users.filter(u => u.id !== +d.t); }); }, freetag() { change('ブロックを解除', () => { S.tags = S.tags.filter(t => t !== d.t); }); },
   })[d.a]?.();
 });
@@ -529,8 +513,8 @@ document.addEventListener('contextmenu', e => {
   if (e.target.closest('input')) return; e.preventDefault();
   const f = +e.target.closest('.dir,.path [data-f]')?.dataset.f; if (f) return dirMenu(f, e.clientX, e.clientY);
   const w = byId.get(+e.target.closest('[data-w]')?.dataset.w); if (!w) return;
-  if (sel.has(w.id) && !cur) { const ids = [...sel]; return menu(mi('m', `${ids.length}個をフォルダに移す`) + mi('off', `${ids.length}個を棚から外す`), e.clientX, e.clientY, i => i === 'm' ? move(ids, e.clientX, e.clientY) : takeOff(ids).catch(fail)); }
-  menu(mi('web', 'pixivで開く') + (w.shelf === 0 ? mi('off', '棚から外す') : mi('on', '棚に入れる')) + mi('move', w.shelf === 0 ? 'フォルダに移す' : 'フォルダに入れる') + (v.page === 'shelf' && !cur ? mi('pick', '選択') : '') + '<hr>' + mi('u', 'ユーザーをブロック', 'red') + '<h3>タグをブロック</h3>' + w.tags.map(t => mi('t' + t, t, 'red')).join(''), e.clientX, e.clientY, i => {
+  if (sel.has(w.id) && !cur) { const ids = [...sel]; if (v.page !== 'shelf') return menu(mi('k', `${ids.length}個を棚に入れる`), e.clientX, e.clientY, () => keep(ids, e.clientX, e.clientY)); return menu(mi('m', `${ids.length}個をフォルダに移す`) + mi('off', `${ids.length}個を棚から外す`), e.clientX, e.clientY, i => i === 'm' ? move(ids, e.clientX, e.clientY) : takeOff(ids).catch(fail)); }
+  menu(mi('web', 'pixivで開く') + (w.shelf === 0 ? mi('off', '棚から外す') : mi('on', '棚に入れる')) + mi('move', w.shelf === 0 ? 'フォルダに移す' : 'フォルダに入れる') + (!cur ? mi('pick', '選ぶ') : '') + '<hr>' + mi('u', 'ユーザーをブロック', 'red') + '<h3>タグをブロック</h3>' + w.tags.map(t => mi('t' + t, t, 'red')).join(''), e.clientX, e.clientY, i => {
     const set = (on) => { w.shelf = on ? 0 : 1; on ? invoke('shelve', { ids: [w.id], byHand: true }) : invoke('unshelve', { ids: [w.id] }); draw(); };
     if (i === 'web') invoke('open_web', { id: w.id }).catch(fail); else if (i === 'move') move([w.id], e.clientX, e.clientY); else if (i === 'pick') choose(w); else if (i === 'on') { const had = w.shelf; set(true); toast('棚に入れた', () => had == null ? clear([w.id]).then(draw, fail) : set(false)); } else if (i === 'off') { set(false); toast('棚から外した', () => set(true)); }
     else if (i === 'u') block('user', { id: w.uid, n: w.u }); else block('tag', i.slice(1));
@@ -538,15 +522,15 @@ document.addEventListener('contextmenu', e => {
 });
 let typing;
 document.addEventListener('input', e => {
-  if (e.target.id === 'q') { clearTimeout(typing); typing = setTimeout(() => { v.q = e.target.value; if (here) here.q = v.q; if (sel.size) { sel.clear(); head(); } body(); $('#view').scrollTop = 0; paint(); }, 120); }
+  if (e.target.id === 'q') { clearTimeout(typing); typing = setTimeout(() => { v.q = e.target.value; if (here) here.q = v.q; if (sel.size) { unpick(); head(); } body(); $('#view').scrollTop = 0; paint(); }, 120); }
   if (e.target.id === 'num') { S.n = +e.target.value; e.target.setAttribute('aria-valuetext', S.n || '自動'); e.target.nextElementSibling.textContent = S.n || '自動'; lay(); save(); }
 });
 document.addEventListener('keydown', e => {
   if (e.key === 'F5' || (e.ctrlKey && e.key === 'r')) { e.preventDefault(); if (uid) v.page === 'mark' ? syncMarks() : v.page === 'find' ? v.word && find(v.word) : sync(); return; }
   if (e.ctrlKey && e.key === 'f') { e.preventDefault(); ($('#q') || $('#word'))?.select(); return; }
   if (e.altKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) { e.preventDefault(); e.key === 'ArrowLeft' ? back() : forward(); return; }
-  if (e.key === 'Escape') { if (!$('#menu').hidden) $('#menu').hidden = true; else if (cur) shut(); else if (sel.size) { sel.clear(); marks(); } return; }
-  if (e.ctrlKey && e.key === 'a' && v.page === 'shelf' && !cur && !e.target.closest('input')) { e.preventDefault(); all(); return; }
+  if (e.key === 'Escape') { if (!$('#menu').hidden) $('#menu').hidden = true; else if (cur) shut(); else if (picking || sel.size) { unpick(); marks(); } return; }
+  if (e.ctrlKey && e.key === 'a' && $('.grid') && !cur && !e.target.closest('input')) { e.preventDefault(); all(); return; }
   if (e.key === 'Delete' && v.page === 'shelf' && !cur && sel.size && $('#menu').hidden && !e.target.closest('input')) { takeOff([...sel]).catch(fail); return; }
   if (cur && $('#menu').hidden && !e.target.closest('input')) { if (e.key === 'ArrowRight') step(1); if (e.key === 'ArrowLeft') step(-1); if (e.key === ' ' && toggle && !e.target.closest('button')) { e.preventDefault(); toggle(); } }
 });

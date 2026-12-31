@@ -10,7 +10,7 @@ A personal pixiv viewer for one person's Windows PC. Tauri 2 + Rust, plain JS wi
 
 ## Rules that must hold
 - Listing requests go one at a time, at least 1.5 s apart, and stop for 10 minutes after HTTP 429, also across restarts (`pipe.rs`).
-- Bookmarks on pixiv change only when the owner presses the button. Automatic collecting goes to the local shelf.
+- Bookmarks on pixiv change only when the owner presses the button. Works enter the local shelf only when the owner puts them there; nothing fills it by itself.
 - A private bookmark never turns public by undoing or pressing again.
 - No bulk download until the owner has decided its scope.
 - The pixiv window gets no permission to call into the app (`capabilities/main.json` lists only `main`).

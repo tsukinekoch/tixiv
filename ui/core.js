@@ -13,7 +13,7 @@ export function prepare(w) {
 export const defaults = () => ({ past: [], target: 's_tag', old: false, mode: 'all', ext: [], users: [], tags: [], n: 0, sort: 'add', desc: true, look: {} });
 // How the app itself looks and starts. The first choice of each is what applies until the owner picks another.
 export const LOOK = {
-  theme: ['テーマ', { auto: 'Windowsに合わせる', light: 'ライト', dark: 'ダーク', black: '黒' }],
+  theme: ['テーマ', { auto: '自動', light: 'ライト', dark: 'ダーク', black: '黒' }],
   color: ['色', { blue: '青', green: '緑', purple: '紫', pink: '桃', orange: '橙' }],
   zoom: ['表示の大きさ', { 100: '100%', 90: '90%', 110: '110%', 125: '125%', 150: '150%' }],
   names: ['一覧の作品名と作者', { off: '非表示', on: '表示' }],
@@ -23,17 +23,17 @@ export const look = (s, k) => (s.look?.[k] in LOOK[k][1] ? s.look[k] : k === 'zo
 // A tab shows works with any of its words, or only those with every one when `all` is on. What it puts on the shelf goes by `every` instead.
 // A word is found anywhere inside a tag, unless it is listed in `just`. Blocks are always exact, so they never hide too much.
 export const isJust = (e, t) => (e.just || []).some(x => norm(x) === norm(t));
-export function matcher(e, every = e.all) {
+export function matcher(e) {
   const l = e.tags.map(t => [norm(t), isJust(e, t)]).filter(x => x[0]);
-  return w => l.length > 0 && l[every ? 'every' : 'some'](([n, just]) => w.keys.some(k => just ? k === n : k.includes(n)));
+  return w => l.length > 0 && l[e.all ? 'every' : 'some'](([n, just]) => w.keys.some(k => just ? k === n : k.includes(n)));
 }
 export const matches = (w, e) => matcher(e)(w);
-// Before 0.3.2 exactness belonged to the whole tab, and the shelf went by `all`.
+// Before 0.3.2 exactness belonged to the whole tab. Before 0.4.1 a tab could fill the shelf by itself.
 export function upgrade(s) {
   for (const e of s.ext) {
     if (e.exact) e.just = [...e.tags];
     delete e.exact;
-    if (e.s && e.every == null) e.every = !!e.all;
+    delete e.s; delete e.every; delete e.to;
   }
   return s;
 }

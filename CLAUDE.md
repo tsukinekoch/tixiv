@@ -22,3 +22,4 @@ A personal pixiv viewer for one person's Windows PC. Tauri 2 + Rust, plain JS wi
 ## Screen
 - UI text is short plain Japanese (常体). No explanatory sentences on screen: name the state or the action in a word or two (閲覧済み, 追加済み, さらに読み込む).
 - Every work has the same width; the height follows the picture. Blocks never hide the owner's own bookmarks.
+- The look comes from the tiles of the icon: what is chosen is a solid tile, controls have hard corners, pictures soft ones. Settings show their result instead of naming it. No outlined pill buttons, no hairline rows, no words joined with middle dots.

@@ -102,7 +102,7 @@ let depth = 0;
 function reach() {
   const l = works.filter(w => w.feed); if (!l.length) return '';
   const old = l.reduce((a, w) => w.d && w.d < a ? w.d : a, Infinity), e = ext(), no = blocker(S), on = e && matcher(e);
-  return [`${l.length.toLocaleString()}個`, e && `一致${l.filter(w => !w.gone && !no(w) && on(w)).length.toLocaleString()}個`, old < Infinity && `${new Date(old).toLocaleDateString('ja-JP', { dateStyle: 'medium' })}以降`, busy === 'older' && depth && `${depth}ページ目`].filter(Boolean).join('・');
+  return [`${l.length.toLocaleString()}個`, e && `一致${l.filter(w => !w.gone && !no(w) && on(w)).length.toLocaleString()}個`, old < Infinity && `${new Date(old).toLocaleDateString('ja-JP', { dateStyle: 'medium' })}以降`, busy === 'older' && depth && `${depth}ページ目`].filter(Boolean).join('\u2003');
 }
 const more = () => `<div class="foot">${v.page === 'new' && uid ? `<p class="reach">${reach()}</p>` : ''}${ask()}</div>`;
 // Works added at the end leave the cards above untouched. Anything else is drawn afresh.
@@ -174,8 +174,20 @@ document.addEventListener('mouseup', e => { if (e.button === 3 || e.button === 4
 
 // ---- settings of the app itself
 let version = '';
+// Each setting shows what it does: the theme in its own colours, the size at its own size, the arrival by playing it.
+const NIGHT = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="480" height="270"><path fill="#24365f" d="M0 0h480v270H0z"/><path fill="#31497c" d="M0 150 90 96l80 50 96-72 110 84 104-46v158H0z"/><circle cx="352" cy="84" r="46" fill="#f6d365"/><circle cx="334" cy="74" r="40" fill="#24365f"/><path fill="#101a33" d="M0 214h480v56H0z"/><path fill="#101a33" d="M150 216c-4-44 8-62 26-70l-4-30 20 15h20l20-15-3 34c16 14 22 38 20 66 20 2 34-6 36-26 2-10 14-8 13 2-3 32-28 42-60 40z"/><path fill="#f6d365" d="M186 143h7v7h-7zm22 0h7v7h-7z"/><path fill="#fff" d="M60 42h5v5h-5zm84 30h4v4h-4zM250 34h5v5h-5zm180 104h4v4h-4zM36 104h4v4h-4z"/></svg>');
+const FACE = {
+  theme: (x, t) => `<span class="mini" data-look="${x}"><i></i><i></i><i></i></span><b>${t}</b>`,
+  color: (x, t) => `<span class="paint" data-color="${x}">${ic('tick')}</span>`,
+  zoom: (x, t) => `<b style="font-size:${x * .14}px">${t}</b>`,
+  load: (x, t) => `<span class="still"><img src="${NIGHT}" alt="" draggable="false"></span><b>${t}</b>`,
+  start: (x, t) => `${ic(NAV.find(n => n[0] === x)[2])}<b>${t}</b>`,
+};
 function settings() {
-  return `<div class="set">${Object.entries(LOOK).map(([k, [t, l]]) => `<div class="opt"><h2 id="o-${k}">${t}</h2><div class="seg" role="radiogroup" aria-labelledby="o-${k}">${(k === 'zoom' ? ['90', '100', '110', '125', '150'] : Object.keys(l)).map(x => `<button role="radio" data-a="look" data-k="${k}" data-x="${x}" aria-checked="${look(S, k) === x}">${k === 'color' ? `<i data-color="${x}"></i>` : ''}${l[x]}</button>`).join('')}</div></div>`).join('')}<div class="opt"><h2>バージョン</h2><span>${esc(version)}</span><button class="tool" data-a="check">更新を確認</button></div><div class="opt"><h2>開発者</h2><span>古野月雲</span></div></div>`;
+  const row = (k, [t, l]) => k === 'names'
+    ? `<div class="opt"><h2 id="o-${k}">${t}</h2><button class="sw" role="switch" data-a="look" data-k="${k}" data-x="${look(S, k) === 'on' ? 'off' : 'on'}" aria-checked="${look(S, k) === 'on'}" aria-labelledby="o-${k}"><i></i></button></div>`
+    : `<div class="opt"><h2 id="o-${k}">${t}</h2><div class="seg ${k}" role="radiogroup" aria-labelledby="o-${k}">${(k === 'zoom' ? ['90', '100', '110', '125', '150'] : Object.keys(l)).map(x => `<button role="radio" data-a="look" data-k="${k}" data-x="${x}" aria-checked="${look(S, k) === x}" aria-label="${l[x]}" title="${l[x]}">${FACE[k](x, l[x])}</button>`).join('')}</div></div>`;
+  return `<div class="set">${Object.entries(LOOK).map(e => row(...e)).join('')}<footer><b>Tixiv ${esc(version)}</b><button data-a="check">更新を確認</button><span>開発者 古野月雲</span></footer></div>`;
 }
 function dress() {
   const r = document.documentElement, t = look(S, 'theme');
@@ -530,7 +542,7 @@ document.addEventListener('click', e => {
     untag() { change(ex.tags.length > 1 ? `「${d.t}」を外した` : `「${ex.n}」を削除`, () => { ex.tags = ex.tags.filter(t => t !== d.t); ex.just = ex.just?.filter(t => t !== d.t); if (!ex.tags.length) { S.ext.splice(v.ex - 1, 1); v.ex = 0; } }); },
     all() { ex.all = !ex.all; save(); go(); },
     exact() { const j = isJust(ex, d.t); change(`「${d.t}」を${j ? '部分' : '完全'}一致に変更`, () => { ex.just = j ? ex.just.filter(t => norm(t) !== norm(d.t)) : [...(ex.just || []), d.t]; }); $('#view').scrollTop = 0; paint(); },
-    look() { S.look = { ...S.look, [d.k]: d.x }; save(); dress().catch(fail); draw(); $(`[data-k="${d.k}"][data-x="${d.x}"]`)?.focus(); },
+    look() { S.look = { ...S.look, [d.k]: d.x }; save(); dress().catch(fail); draw(); const now = $(`[data-k="${d.k}"][data-x="${d.k === 'names' ? (d.x === 'on' ? 'off' : 'on') : d.x}"]`); now?.focus({ preventScroll: true }); if (d.k === 'load') arrive(now.querySelector('img'), d.x); },
     async check() { b.disabled = true; const n = await lookout(); b.disabled = false; toast(n ? `${n}あり` : newer ? `${newer}あり` : '更新なし'); },
     cd() { cd(+d.f); }, dirmenu() { dirMenu(+d.f, x, y); }, mkdir() { askName(x, y, '', n => mkdir(v.dir, n).then(draw, fail)); }, deep() { S.deep = !S.deep; save(); go(); },
     selall() { all(); }, takeoff() { takeOff([...sel]).catch(fail); },
@@ -578,9 +590,12 @@ document.addEventListener('load', e => {
   const i = e.target; if (i.tagName === 'IMG' && i.style.background) i.style.background = '';   // the small one it lay over
   if (i.tagName !== 'IMG' || !i.classList.contains('wait')) return;
   i.classList.remove('wait'); const k = i.getAttribute('src'), how = look(S, 'load'); if (met.has(k)) return; met.add(k);
-  if (how === 'off' || matchMedia('(prefers-reduced-motion:reduce)').matches) return;
-  if (how === 'pixel' && !i.classList.contains('whole') && !i.closest('.roll')) pixels(i); else i.animate([{ opacity: 0 }, { opacity: 1 }], 260);
+  arrive(i, how === 'pixel' && (i.classList.contains('whole') || i.closest('.roll')) ? 'fade' : how);
 }, true);
+function arrive(i, how) {
+  if (how === 'off' || matchMedia('(prefers-reduced-motion:reduce)').matches) return;
+  if (how === 'pixel') pixels(i); else i.animate([{ opacity: 0 }, { opacity: 1 }], 260);
+}
 // The picture sharpens out of coarse blocks, with a few of them out of place.
 const BLOCKS = [6, 12, 24, 48], BEAT = 70;
 function pixels(i) {

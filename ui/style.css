@@ -115,9 +115,6 @@ input::-webkit-calendar-picker-indicator{display:none!important}
 /* The owner's choices. */
 [data-theme=light]{color-scheme:light}[data-theme=dark],[data-theme=black]{color-scheme:dark}[data-theme=black]{--bg:#000;--side:#0d0f10;--line:#2a2e31;--pop:#17191b}
 [data-color=green]{--ac:light-dark(#1b7a43,#7fd6a2);--sel:light-dark(#cfeeda,#22492f)}[data-color=purple]{--ac:light-dark(#6d45c4,#c0a8ff);--sel:light-dark(#e2d8fa,#3e3166)}[data-color=pink]{--ac:light-dark(#b82e6b,#ff9dc4);--sel:light-dark(#f9d7e5,#582840)}[data-color=orange]{--ac:light-dark(#a84a00,#ffb27a);--sel:light-dark(#fbdfca,#573319)}[data-color=blue]{--ac:light-dark(#0b62b8,#7dbcf5);--sel:light-dark(#cfe3f7,#23435f)}
-.set{max-width:820px}.opt{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;min-height:60px;padding:11px 0;border-bottom:1px solid var(--line)}.opt h2{font-size:15px;font-weight:700;margin:0;flex:0 0 130px}.opt .tool{margin-inline-start:auto}
-.seg{display:flex;flex-wrap:wrap;gap:6px}.seg button{display:flex;align-items:center;gap:8px;height:36px;padding:0 14px;border:1px solid var(--line);border-radius:6px;white-space:nowrap}.seg button:hover{border-color:var(--ac)}.seg [aria-checked=true]{background:var(--sel);border-color:var(--ac);font-weight:700}
-.seg i{width:14px;height:14px;border-radius:50%;background:var(--ac)}
 @media(max-width:430px){nav button{font-size:9px}}
 
 /* ---- laid out like a phone app, at any width: pages along the bottom, pictures edge to edge, a work as one long page */
@@ -131,7 +128,7 @@ nav .upd{align-self:center;height:36px;margin:0 12px;border-radius:18px;flex:non
 .bar{padding:10px 16px 8px}.bar h1{font-size:19px}.tabs{padding:0 8px}.rule{padding:8px 16px 0}#view{padding:8px 4px 24px}
 .side{display:flex}.side button{width:38px;height:36px;display:grid;place-items:center;border-radius:18px}.side button:hover{background:var(--side)}.side [aria-current]{color:var(--ac)}
 .find{background:var(--side);border-color:transparent;border-radius:18px;padding:0 14px}.tool,.chip{border-radius:18px;border-color:transparent;background:var(--side)}.word button:first-child{border-radius:18px 0 0 18px}.two[aria-current],.chip[aria-pressed=true],.word:has([aria-pressed=true]){background:var(--sel)}.pri{border-radius:18px}
-.dirs,.set,.cols,.hello,.foot{margin-inline:12px}.set,.cols{margin-top:4px}
+.dirs,.cols,.hello,.foot{margin-inline:12px}.cols{margin-top:4px}
 .pic,.w.sel .pic::after{border-radius:0}.w h2{margin:5px 6px 0;font-size:13px}.w .by{margin:0 6px;max-width:calc(100% - 12px);font-size:12px}.stars{margin-inline-start:3px}
 .pg{left:auto;right:6px;border-radius:10px}
 .hrt,.hrt:not([aria-pressed=true]){display:grid;top:auto;right:0;bottom:0;width:42px;height:42px;background:none;opacity:1}.hrt svg{width:24px;height:24px;filter:drop-shadow(0 0 2px #000a)}.hrt:hover svg{fill:#fff6}.hrt[aria-pressed=true]:hover svg{fill:#ff5d73}
@@ -148,14 +145,13 @@ nav .upd{align-self:center;height:36px;margin:0 12px;border-radius:18px;flex:non
 #toast{bottom:76px}
 /* ---- one size for parts of the same rank: a name never decides how wide its button is. Long names end in "…" and show whole on hover. */
 :root{--unit:144px}
-.tool,.chip,.find,.sw,.seg button,.path>button:not(.chip,.sw){height:36px}.chip,.tool,.tabs button,.seg button{font-size:13px}
-.bar>.tool,.chip,.act .tool,#big .act .tool,.opt .tool{width:var(--unit);max-width:none;padding:0 12px;justify-content:space-between}
-.chip:not(:has(em,svg)),.act .tool,.opt .tool,.bar>[data-a=old],.path .chip{justify-content:center}
+.tool,.chip,.find,.sw,.path>button:not(.chip,.sw){height:36px}.chip,.tool,.tabs button{font-size:13px}
+.bar>.tool,.chip,.act .tool,#big .act .tool{width:var(--unit);max-width:none;padding:0 12px;justify-content:space-between}
+.chip:not(:has(em,svg)),.act .tool,.bar>[data-a=old],.path .chip{justify-content:center}
 .bar>[data-a=sync],.bar>[data-a=dir],.chip[data-a=addtag]{width:36px;padding:0;justify-content:center}.side button{width:36px}
 .chip.two{padding:0}.two button:first-child{flex:1;display:flex;align-items:center;gap:6px;padding:0 2px 0 12px}.two button+button{flex:none;width:30px;padding:0;display:grid;place-items:center}
 .chip em{font-style:normal;font-size:12px;color:var(--sub);font-variant-numeric:tabular-nums}.chip small,.chip em,.chip svg.i{flex:none}
 .tabs button{width:120px;padding:0 10px;justify-content:center}.tabs button span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.tabs b{flex:none}.tabs [data-a=newex]{width:48px}
-.seg button{width:112px;padding:0;justify-content:center}
 .foot .more,.more{width:280px;justify-content:center}.more span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 nav .upd{width:var(--unit);justify-content:center;padding:0}.pri{min-width:112px;text-align:center}#menu{width:260px}
 #big .tg .chip{width:auto;height:28px}#menu .sug .chip{width:calc(50% - 3px);justify-content:flex-start}
@@ -170,10 +166,6 @@ nav .upd{width:var(--unit);justify-content:center;padding:0}.pri{min-width:112px
 @container main (max-width:640px){.bar>.wide~.tool{flex:1 1 0}}
 .many{display:grid;grid-template-columns:repeat(auto-fill,minmax(var(--unit),1fr))}.many .chip{width:auto;max-width:none}
 @container main (max-width:920px){.many{max-height:88px;overflow:hidden;grid-auto-rows:36px}.many [aria-pressed=true],.many [aria-current]{order:-1}}
-/* Every row of settings has the same five places, so the choices line up and stay on one line. */
-.seg{flex:1;display:grid;grid-template-columns:repeat(5,minmax(0,112px))}.seg button{width:auto}.opt{flex-wrap:nowrap}
-@container main (max-width:760px){.opt{min-height:0;padding:9px 0}.opt:has(.seg){display:block}.opt:has(.seg) h2{margin-bottom:6px}.opt h2{font-size:14px}.opt:not(:has(.seg)) h2{flex-basis:110px}.seg{grid-template-columns:repeat(5,minmax(0,1fr))}}
-@container main (max-width:480px){.seg{gap:4px}.seg button{font-size:11px;gap:4px}.seg i{width:9px;height:9px}}
 .find .sum{flex:none;font-size:12px;font-weight:500}
 /* Tixiv's own look: every picture has soft corners. */
 .pic,.w.sel .pic::after,.others button{border-radius:10px}.others{gap:8px}#view{padding-inline:8px}@container(max-width:110px){.pic{border-radius:6px}}
@@ -202,3 +194,23 @@ img.wait{opacity:0}.others button{position:relative}.px{position:absolute;inset:
 .roll img.fit,.roll canvas.fit{--fit:min(100cqw,var(--w)*1px,(100dvh - 110px)*var(--r));max-height:none}
 #big.pan,#big.pan *{cursor:grabbing!important}
 #big{overflow-anchor:none}
+/* ---- Tixiv's own look, after the tiles of its icon. What is chosen is a tile painted solid; controls have hard corners, pictures soft ones. */
+.tool,.chip,.find,.more,.pri,.side button,nav .upd,#picks .chip,#menu,#toast,.dir,.fab,#big .x,#big .nx svg,.pg,.seg button,.two button{border-radius:3px}.dir img{border-radius:3px 0 0 3px}.word button:first-child{border-radius:3px 0 0 3px}
+.chip[aria-pressed=true],.two[aria-current],.word:has([aria-pressed=true]),.side [aria-current],.tabs [aria-selected=true],nav button[aria-current=page]{background:var(--ac);color:var(--on);border-color:transparent}
+.chip[aria-pressed=true] em,.two[aria-current] :is(small,svg),.word:has([aria-pressed=true]) :is(button,small,svg),.tabs [aria-selected=true] b,nav button[aria-current=page] b{color:inherit}
+nav button[aria-current=page] svg{fill:none}nav button:hover:not([aria-current]){background:var(--side)}
+.tabs{gap:2px;padding:0 16px;border-bottom:0}.tabs button{height:36px;border:0;border-radius:3px;background:var(--side)}.tabs [data-a=newex]{width:36px}.tabs button::after{display:none}
+.reach{white-space:pre-wrap}
+/* settings */
+.set{max-width:760px;margin:8px 12px 0}.opt{display:grid;grid-template-columns:132px minmax(0,1fr);align-items:center;gap:16px;margin-bottom:26px}.opt h2{margin:0;font-size:14px;font-weight:500;color:var(--sub)}
+.seg{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:2px}.seg button{position:relative;display:flex;align-items:center;justify-content:center;gap:8px;height:44px;padding:0;background:var(--side);overflow:hidden}.seg b{font-size:13px;font-weight:500;white-space:nowrap}
+.seg button:hover b{text-decoration:underline;text-underline-offset:4px}.seg [aria-checked=true]{background:var(--ac);color:var(--on)}.seg [aria-checked=true] b{font-weight:700}
+.theme button,.load button{flex-direction:column;gap:0;height:auto}.theme b,.load b{height:32px;line-height:32px}
+.mini{display:grid;grid-template-columns:2fr 1fr 1fr;gap:4px;width:100%;height:64px;padding:10px 10px 0;background:var(--g)}.mini i{background:var(--t);border-radius:4px 4px 0 0}.mini i:nth-child(1){background:var(--ac)}.mini i:nth-child(2){margin-top:14px}
+[data-look=light]{--g:#fff;--t:#d5d9dc;box-shadow:inset 0 0 0 1px #d5d9dc}[data-look=dark]{--g:#202225;--t:#454a4f}[data-look=black]{--g:#000;--t:#34383c;box-shadow:inset 0 0 0 1px #34383c}[data-look=auto]{--g:linear-gradient(115deg,#fff 50%,#202225 50.2%);--t:#8a9197}
+.color button{height:44px}.paint{width:100%;height:100%;display:grid;place-items:center;background:var(--ac);color:var(--on)}.paint svg.i{width:22px;height:22px;stroke-width:3;visibility:hidden}[aria-checked=true] .paint svg.i{visibility:visible}
+.still{position:relative;display:block;width:100%;aspect-ratio:16/9;overflow:hidden}.still img{width:100%;height:100%;display:block;object-fit:cover}
+.start button{height:52px}.start svg.i{width:20px;height:20px}.opt .sw{justify-self:start;margin:0}
+.set footer{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 20px;padding:14px 0 20px 148px;font-size:13px;color:var(--sub)}.set footer b{color:var(--ink)}.set footer button{color:var(--ac);text-decoration:underline;text-underline-offset:4px;padding:0}
+@container main (max-width:640px){.opt{grid-template-columns:minmax(0,1fr);gap:7px;margin-bottom:18px}.opt:has(.sw){grid-template-columns:1fr auto}.set footer{padding-left:0}.start button{flex-direction:column;gap:2px}.start b{font-size:11px}}
+.set{margin-inline:8px}.dirs,.cols,.foot{margin-inline:8px}.sw i{border-radius:3px}.sw i::after{border-radius:2px}

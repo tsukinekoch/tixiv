@@ -20,5 +20,5 @@ A personal pixiv viewer for one person's Windows PC. Tauri 2 + Rust, plain JS wi
 - Never commit cookies, tokens, `ledger.db` or real works. Test data is invented.
 
 ## Screen
-- UI text is short plain Japanese (常体). No explanatory sentences on screen.
+- UI text is short plain Japanese (常体). No explanatory sentences on screen: name the state or the action in a word or two (閲覧済み, 追加済み, さらに読み込む).
 - Every work has the same width; the height follows the picture. Blocks never hide the owner's own bookmarks.

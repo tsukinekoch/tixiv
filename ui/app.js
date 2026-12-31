@@ -7,6 +7,7 @@ const P = {
   heart: '<path d="M12 20S4 15 4 9a4 4 0 0 1 8-1.5A4 4 0 0 1 20 9c0 6-8 11-8 11Z"/>', block: '<circle cx="12" cy="12" r="8"/><path d="m6.5 6.5 11 11"/>',
   find: '<circle cx="11" cy="11" r="6"/><path d="m16 16 4 4"/>', plus: '<path d="M12 5v14M5 12h14"/>', x: '<path d="m6 6 12 12M18 6 6 18"/>', down: '<path d="m7 10 5 5 5-5"/>',
   up: '<path d="M12 19V5M6 11l6-6 6 6"/>', dn: '<path d="M12 5v14M6 13l6 6 6-6"/>', l: '<path d="m15 5-7 7 7 7"/>', r: '<path d="m9 5 7 7-7 7"/>',
+  back: '<path d="M20 12H4.500M11 5.500 4.500 12l6.500 6.500"/>',
   gear: '<path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.500"/><circle cx="8" cy="17" r="2.500"/>',
   world: '<circle cx="12" cy="12" r="8.5"/><path d="M3.500 12h17M12 3.500c5 5 5 12 0 17M12 3.500c-5 5-5 12 0 17"/>', play: '<path d="M8 5v14l11-7Z"/>', pause: '<path d="M8 5v14M16 5v14"/>', star: '<path d="m12 4 2.5 5.2 5.5.8-4 4 1 5.700-5-2.700-5 2.700 1-5.700-4-4 5.500-.8Z"/>', sync: '<path d="M19 8a8 8 0 1 0 1 6M20 4v5h-5"/>', out: '<path d="M10 5H5v14h14v-5M14 5h5v5M19 5l-8 8"/>',
 };
@@ -41,17 +42,17 @@ const src = u => esc(convertFileSrc(u, 'pximg'));
 const pic = w => w.gone && !w.url ? '<span class="lost">見られない作品</span>' : `<img src="${src(thumb(w.url))}" data-alt="${src(w.url)}" alt="" draggable="false">`;
 const card = w => `<div class="shot"><button class="pic" data-a="open" aria-label="${esc(w.t || '作品')}を開く">${pic(w)}</button>${w.k === 2 ? '<span class="pg">うごイラ</span>' : w.n > 1 ? `<span class="pg">${w.n}枚</span>` : ''}<button class="hrt" data-a="mark" aria-pressed="${w.bid != null}" aria-label="ブックマーク">${ic('heart')}</button></div>${look(S, 'names') === 'on' ? `<h2>${esc(w.t)}</h2><button class="by" data-a="user">${esc(w.u)}</button>` : ''}${v.page === 'mark' ? stars(w.star) : ''}`;
 
-const NAV = [['new', '新着', 'new'], ['find', '検索', 'world'], ['shelf', '棚', 'shelf'], ['mark', 'ブックマーク', 'heart'], ['block', 'ブロック', 'block'], ['set', '設定', 'gear']];
+const NAV = [['new', '新着', 'new'], ['find', '検索', 'world'], ['shelf', '棚', 'shelf'], ['mark', 'ブックマーク', 'heart']], ASIDE = [['block', 'ブロック', 'block'], ['set', '設定', 'gear']];
 function nav() {
   $('#nav').innerHTML = NAV.map(([k, t, i]) => `<button data-p="${k}" ${k === v.page ? 'aria-current="page"' : ''}>${ic(i)}${t}<b>${k === 'new' ? fresh() || '' : ''}</b></button>`).join('') + `<small>${esc(note)}</small>` + (newer ? `<button class="upd" data-a="update" ${got == null ? '' : 'disabled'}>${ic('sync')}${got == null ? `${esc(newer)}に更新` : `更新中 ${got}%`}</button>` : '');
 }
 const across = () => `<label class="num">横<input type="range" id="num" min="0" max="10" value="${S.n}" aria-valuetext="${S.n || '自動'}"><output>${S.n || '自動'}</output></label>`;
 function head() {
   const p = v.page, f = document.activeElement, typed = f?.closest?.('#bar') && f.type !== 'range' ? { id: f.id, value: f.value, a: f.selectionStart, b: f.selectionEnd } : null; nav();
-  $('#bar').innerHTML = `<h1>${NAV.find(x => x[0] === p)[1]}</h1>` + (p === 'block' || p === 'set' ? '' : p === 'find' ? `<form class="find wide" id="ask">${ic('find')}<input id="word" list="dl-word" value="${esc(v.word || '')}" aria-label="pixivで検索" spellcheck="false" autocomplete="off"></form><datalist id="dl-word">${allTags().slice(0, 1000).map(t => `<option value="${esc(t)}">`).join('')}</datalist><button class="tool" data-a="target">${FIND[S.target]}${ic('down')}</button><button class="tool" data-a="age">${AGE[S.mode]}${ic('down')}</button><button class="tool" data-a="old" aria-label="${S.old ? '古い順' : '新しい順'}">${S.old ? '古い順' : '新しい順'}</button>${across()}` :
+  $('#bar').innerHTML = `<h1>${[...NAV, ...ASIDE].find(x => x[0] === p)[1]}</h1>` + (p === 'block' || p === 'set' ? '' : p === 'find' ? `<form class="find wide" id="ask">${ic('find')}<input id="word" list="dl-word" value="${esc(v.word || '')}" aria-label="pixivで検索" spellcheck="false" autocomplete="off"></form><datalist id="dl-word">${allTags().slice(0, 1000).map(t => `<option value="${esc(t)}">`).join('')}</datalist><button class="tool" data-a="target">${FIND[S.target]}${ic('down')}</button><button class="tool" data-a="age">${AGE[S.mode]}${ic('down')}</button><button class="tool" data-a="old" aria-label="${S.old ? '古い順' : '新しい順'}">${S.old ? '古い順' : '新しい順'}</button>${across()}` :
     (p === 'new' || p === 'mark' ? `<button class="tool ${busy ? 'spin' : ''}" data-a="sync" aria-label="更新" title="更新 (F5)">${ic('sync')}</button>` : '') +
     (p === 'mark' ? `<button class="tool" data-a="sort">${SORT[S.sort][0]}${ic('down')}</button><button class="tool" data-a="dir" aria-label="${S.desc ? '降順' : '昇順'}">${ic(S.desc ? 'dn' : 'up')}</button>` : '') +
-    `${across()}<label class="find">${ic('find')}<input id="q" value="${esc(v.q)}" placeholder="作品・作者・タグ" spellcheck="false"></label>`);
+    `${across()}<label class="find">${ic('find')}<input id="q" value="${esc(v.q)}" placeholder="作品・作者・タグ" spellcheck="false"></label>`) + `<span class="side">${ASIDE.map(([k, t, i]) => `<button data-p="${k}" aria-label="${t}" title="${t}" ${k === p ? 'aria-current="page"' : ''}>${ic(i)}</button>`).join('')}</span>`;
   // A finished sync redraws the bar; whatever is being typed stays.
   const again = typed && $('#bar').querySelector('#' + CSS.escape(typed.id || '-'));
   if (again) { again.value = typed.value; again.focus(); again.setSelectionRange?.(typed.a, typed.b); }
@@ -108,7 +109,7 @@ function grow() {
 }
 function foot() { $('#view>.foot')?.remove(); $('#view').insertAdjacentHTML('beforeend', more()); }
 // Room under each picture for its title, artist and stars, and the gap to the next one.
-const below = () => (look(S, 'names') === 'on' ? 50 : v.page === 'mark' ? 4 : 0) + (v.page === 'mark' ? 24 : 0) + (look(S, 'names') === 'on' || v.page === 'mark' ? 16 : 14);
+const below = () => (look(S, 'names') === 'on' ? 50 : v.page === 'mark' ? 4 : 0) + (v.page === 'mark' ? 24 : 0) + (look(S, 'names') === 'on' || v.page === 'mark' ? 12 : 4);
 const cutAt = () => v.page === 'new' ? list.findIndex(w => w.id <= seenTo) : -1;
 // Positions are worked out for everything; only the cards near the screen exist.
 function lay() {
@@ -324,8 +325,8 @@ async function big(id) {
   // The phone's back button closes the work instead of the app.
   if (touch && history.state !== 'big') history.pushState('big', '');
   cur = byId.get(id); stood = Math.max(0, list.findIndex(w => w.id === id)); const turn = ++shown; toggle = null;
-  $('#big').innerHTML = `<div class="stage"><div class="roll" tabindex="0"><img src="${src(thumb(cur.url))}" alt="${esc(cur.t)}" class="fit" ${size(cur.w, cur.h)}></div><button class="nx" style="left:0" data-a="prev" aria-label="前">${ic('l')}</button><button class="nx" style="right:0" data-a="next" aria-label="次">${ic('r')}</button></div><aside></aside>`;
-  $('#big').hidden = false; side(); $('.roll').focus({ preventScroll: true });
+  $('#big').innerHTML = `<div class="stage"><div class="roll"><img src="${src(thumb(cur.url))}" alt="${esc(cur.t)}" class="fit" ${size(cur.w, cur.h)}></div><button class="nx" style="left:0" data-a="prev" aria-label="前">${ic('l')}</button><button class="nx" style="right:0" data-a="next" aria-label="次">${ic('r')}</button></div><aside></aside>`;
+  $('#big').hidden = false; side(); $('#big').scrollTop = 0; $('#big').focus({ preventScroll: true });
   await new Promise(r => setTimeout(r, 250));   // skipping past a work does not ask pixiv for it
   if (turn !== shown || cur.gone) return;
   try {
@@ -338,10 +339,15 @@ async function big(id) {
 const TALLEST = 2.2;
 // pixiv's large picture is at most 1200 on its longer side; reserving that keeps the view still while it loads.
 const size = (w, h) => { const k = Math.min(1, 1200 / Math.max(w, h)); return `width="${Math.round(w * k)}" height="${Math.round(h * k)}"`; };
+// More by the same artist, from what is already here. This asks pixiv for nothing.
+function others(w) {
+  const no = blocker(S), l = works.filter(x => x.uid === w.uid && x.id !== w.id && !x.gone && !no(x)).sort((a, b) => b.id - a.id).slice(0, 12);
+  return l.length ? `<h3>この作者の作品</h3><div class="others">${l.map(x => `<button data-a="open" data-w="${x.id}" aria-label="${esc(x.t || '作品')}を開く"><img src="${src(thumb(x.url))}" data-alt="${src(x.url)}" alt="" loading="lazy" draggable="false"></button>`).join('')}</div>` : '';
+}
 function side() {
   const w = cur, was = $('#big [data-a=play]');
   $('#big aside').dataset.w = w.id;
-  $('#big aside').innerHTML = `<button class="x" data-a="close" aria-label="閉じる">${ic('x')}</button><h2>${esc(w.t)}</h2><button data-a="user">${esc(w.u)}</button><div class="tg">${w.tags.map(t => `<button class="chip" data-a="tag" data-t="${esc(t)}">${esc(t)}</button>`).join('')}</div>${w.d ? `<time>${new Date(w.d).toLocaleString('ja-JP', { dateStyle: 'medium', timeStyle: 'short' })}</time>` : ''}${w.bid != null ? stars(w.star) : ''}<div class="act"><button class="pri" data-a="mark">${w.bid != null ? 'ブックマークを解除' : 'ブックマーク'}</button>${w.k === 2 ? `<button class="tool" data-a="play">${ic('play')}再生</button>` : ''}<button class="tool" data-a="web">${ic('out')}pixivで開く</button></div>`;
+  $('#big aside').innerHTML = `<button class="x" data-a="close" aria-label="閉じる">${ic('back')}</button><h2>${esc(w.t)}</h2><button data-a="user">${esc(w.u)}</button><div class="tg">${w.tags.map(t => `<button class="chip" data-a="tag" data-t="${esc(t)}">${esc(t)}</button>`).join('')}</div>${w.d ? `<time>${new Date(w.d).toLocaleString('ja-JP', { dateStyle: 'medium', timeStyle: 'short' })}</time>` : ''}${w.bid != null ? stars(w.star) : ''}<div class="act">${w.k === 2 ? `<button class="tool" data-a="play">${ic('play')}再生</button>` : ''}<button class="tool" data-a="web">${ic('out')}pixivで開く</button></div><button class="fab" data-a="mark" aria-pressed="${w.bid != null}" aria-label="${w.bid != null ? 'ブックマークを解除' : 'ブックマーク'}">${ic('heart')}</button>${others(w)}`;
   if (was && toggle) $('#big [data-a=play]').replaceWith(was);
 }
 // A work that has left the list meanwhile gives its place to the one after it.

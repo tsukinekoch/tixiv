@@ -3405,7 +3405,7 @@ dependencies = [
 
 [[package]]
 name = "tixiv"
-version = "0.3.7"
+version = "0.4.0"
 dependencies = [
  "open",
  "percent-encoding",

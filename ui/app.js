@@ -43,9 +43,9 @@ const src = u => esc(convertFileSrc(u, 'pximg'));
 // A picture arrives with an effect the first time only; scrolling back to it shows it at once.
 const met = new Set(), soon = u => (met.has(convertFileSrc(u, 'pximg')) ? '' : 'class="wait"');
 const pic = w => w.gone && !w.url ? '<span class="lost">閲覧不可</span>' : `<img ${soon(thumb(w.url))} src="${src(thumb(w.url))}" data-alt="${src(w.url)}" alt="" draggable="false">`;
-const card = w => `<div class="shot"><button class="pic" data-a="open" aria-label="${esc(w.t || '作品')}を開く">${pic(w)}</button>${w.k === 2 ? '<span class="pg">うごイラ</span>' : w.n > 1 ? `<span class="pg">${w.n}枚</span>` : ''}<button class="box" data-a="pick" aria-pressed="${sel.has(w.id)}" aria-label="選択"><i>${ic('tick')}</i></button><button class="hrt" data-a="mark" aria-pressed="${w.bid != null}" aria-label="ブックマーク">${ic('heart')}</button>${w.shelf === 0 && v.page !== 'shelf' ? `<span class="kept" title="棚に追加済み">${ic('shelf')}</span>` : ''}</div>${look(S, 'names') === 'on' ? `<h2>${esc(w.t)}</h2><button class="by" data-a="user">${esc(w.u)}</button>` : ''}${v.page === 'mark' ? stars(w.star) : ''}`;
+const card = w => `<div class="shot"><button class="pic" data-a="open" aria-label="${esc(w.t || '作品')}を開く">${pic(w)}</button>${w.k === 2 ? '<span class="pg">うごイラ</span>' : w.n > 1 ? `<span class="pg">${w.n}枚</span>` : ''}<button class="box" data-a="pick" aria-pressed="${sel.has(w.id)}" aria-label="選択"><i>${ic('tick')}</i></button><button class="hrt" data-a="mark" aria-pressed="${w.bid != null}" aria-label="ブックマーク">${ic('heart')}</button>${w.shelf === 0 && v.page !== 'shelf' ? `<span class="kept" title="本棚に追加済み">${ic('shelf')}</span>` : ''}</div>${look(S, 'names') === 'on' ? `<h2>${esc(w.t)}</h2><button class="by" data-a="user">${esc(w.u)}</button>` : ''}${v.page === 'mark' ? stars(w.star) : ''}`;
 
-const NAV = [['new', '新着', 'new'], ['find', '検索', 'world'], ['shelf', '棚', 'shelf'], ['mark', 'ブックマーク', 'heart']], ASIDE = [['block', 'ブロック', 'block'], ['set', '設定', 'gear']];
+const NAV = [['new', '新着', 'new'], ['find', '検索', 'world'], ['shelf', '本棚', 'shelf'], ['mark', 'ブックマーク', 'heart']], ASIDE = [['block', 'ブロック', 'block'], ['set', '設定', 'gear']];
 function nav() {
   $('#nav').innerHTML = NAV.map(([k, t, i]) => `<button data-p="${k}" ${k === v.page ? 'aria-current="page"' : ''}>${ic(i)}${t}<b>${k === 'new' ? fresh() || '' : ''}</b></button>`).join('') + `<small>${esc(note)}</small>` + (newer ? `<button class="upd" data-a="update" ${got == null ? '' : 'disabled'}>${ic('sync')}${got == null ? `${esc(newer)}に更新` : `更新中 ${got}%`}</button>` : '');
 }
@@ -65,7 +65,7 @@ function head() {
     const e = ext();
     if (e) s += `<div class="rule">${e.tags.map(t => { const j = isJust(e, t); return `<span class="chip two word" title="${esc(t)}"><button data-a="exact" data-t="${esc(t)}" aria-pressed="${j}" aria-label="${esc(t)} 完全一致"><span>${esc(t)}</span><small>${j ? '完全' : '部分'}</small></button><button data-a="untag" data-t="${esc(t)}" aria-label="${esc(t)}を外す">${ic('x')}</button></span>`; }).join('')}<button class="chip" data-a="addtag" aria-label="タグを追加">${ic('plus')}</button>${e.tags.length > 1 ? `<button class="sw" role="switch" aria-checked="${!!e.all}" data-a="all">すべて一致<i></i></button>` : ''}</div>`;
   }
-  if (p === 'shelf' && uid) s = `<div class="rule path"><button data-a="cd" data-f="0" ${v.dir ? '' : 'aria-current="true"'}>棚</button>${path(folders, v.dir).map(f => `${ic('r')}<button data-a="${f.id === v.dir ? 'dirmenu' : 'cd'}" data-f="${f.id}" ${f.id === v.dir ? 'aria-current="true"' : ''}><span>${esc(f.n)}</span>${f.id === v.dir ? ic('down') : ''}</button>`).join('')}<button class="chip" data-a="mkdir">${ic('plus')}フォルダ</button>${folders.some(f => f.up === v.dir) ? `<button class="sw" role="switch" aria-checked="${!!S.deep}" data-a="deep">サブフォルダも表示<i></i></button>` : ''}</div>`;
+  if (p === 'shelf' && uid) s = `<div class="rule path"><button data-a="cd" data-f="0" ${v.dir ? '' : 'aria-current="true"'}>本棚</button>${path(folders, v.dir).map(f => `${ic('r')}<button data-a="${f.id === v.dir ? 'dirmenu' : 'cd'}" data-f="${f.id}" ${f.id === v.dir ? 'aria-current="true"' : ''}><span>${esc(f.n)}</span>${f.id === v.dir ? ic('down') : ''}</button>`).join('')}<button class="chip" data-a="mkdir">${ic('plus')}フォルダ</button>${folders.some(f => f.up === v.dir) ? `<button class="sw" role="switch" aria-checked="${!!S.deep}" data-a="deep">サブフォルダも表示<i></i></button>` : ''}</div>`;
   if (p === 'find' && S.past.length) s = `<div class="rule many">${S.past.map(t => `<span class="chip two" title="${esc(t)}" ${res?.word === t ? 'aria-current="true"' : ''}><button data-a="again" data-t="${esc(t)}"><span>${esc(t)}</span></button><button data-a="forget" data-t="${esc(t)}" aria-label="${esc(t)}を消す">${ic('x')}</button></span>`).join('')}</div>`;
   if (p === 'mark') {
     const c = new Map();
@@ -76,7 +76,7 @@ function head() {
   }
   // The actions for chosen works lie over the page buttons, so that choosing never moves the pictures.
   $('#picks').hidden = !sel.size;
-  if (sel.size) $('#picks').innerHTML = `<b>${sel.size}個選択</b><button class="chip" data-a="selall" ${listed().length > sel.size ? '' : 'disabled'}>すべて選択</button>${p === 'shelf' ? '<button class="chip" data-a="moveto">フォルダに移す</button><button class="chip red" data-a="takeoff">棚から外す</button>' : '<button class="chip go" data-a="keep">棚に入れる</button>'}<button class="chip" data-a="unsel">キャンセル</button>`;
+  if (sel.size) $('#picks').innerHTML = `<b>${sel.size}個選択</b><button class="chip" data-a="selall" ${listed().length > sel.size ? '' : 'disabled'}>すべて選択</button>${p === 'shelf' ? '<button class="chip" data-a="moveto">フォルダに移す</button><button class="chip red" data-a="takeoff">本棚から外す</button>' : '<button class="chip go" data-a="keep">本棚に入れる</button>'}<button class="chip" data-a="unsel">キャンセル</button>`;
   $('#sub').innerHTML = s;
 }
 function body() {
@@ -184,7 +184,7 @@ function dress() {
 }
 
 // ---- folders of the shelf. Only the ledger on this computer changes.
-const dirName = id => folders.find(f => f.id === id)?.n || '棚';
+const dirName = id => folders.find(f => f.id === id)?.n || '本棚';
 function dirs() {
   const no = blocker(S), own = new Map();
   for (const w of works) if (w.shelf === 0 && !w.gone && !no(w)) { const k = w.dir || 0; own.has(k) ? own.get(k).push(w) : own.set(k, [w]); }
@@ -235,14 +235,14 @@ async function off(ids) { if (ids.length) await invoke('unshelve', { ids }); for
 async function clear(ids) { if (ids.length) await invoke('undo_shelve', { ids }); for (const i of ids) Object.assign(byId.get(i), { shelf: null, dir: 0 }); }
 async function takeOff(ids) {
   await off(ids); unpick(); draw();
-  toast(`${ids.length}個を棚から外した`, async () => {
+  toast(`${ids.length}個を本棚から外した`, async () => {
     try { for (const [folder, l] of Map.groupBy(ids, i => folders.some(f => f.id === byId.get(i).dir) ? byId.get(i).dir : 0)) { await invoke('shelve', { ids: l, byHand: true, folder }); for (const i of l) Object.assign(byId.get(i), { shelf: 0, dir: folder }); } } catch (e) { fail(e); } draw();
   });
 }
 // `not` is a folder being moved: it cannot go inside itself.
 function pickDir(x, y, fn, not) {
   const no = not ? under(folders, not) : new Set(), row = (i, t, icon, deep) => `<button class="m" role="menuitem" data-i="${i}" style="padding-inline-start:${12 + Math.min(deep, 8) * 16}px">${ic(icon)}<span>${esc(t)}</span></button>`;
-  menu(row(0, '棚', 'shelf', 0) + tree(folders).filter(f => !no.has(f.id)).map(f => row(f.id, f.n, 'dir', f.deep + 1)).join('') + '<hr>' + row('+', '新しいフォルダ', 'plus', 0), x, y, i => {
+  menu(row(0, '本棚', 'shelf', 0) + tree(folders).filter(f => !no.has(f.id)).map(f => row(f.id, f.n, 'dir', f.deep + 1)).join('') + '<hr>' + row('+', '新しいフォルダ', 'plus', 0), x, y, i => {
     if (i !== '+') return fn(+i);
     askName(x, y, '', async n => { try { await fn(await mkdir(v.page === 'shelf' && !no.has(v.dir) ? v.dir : 0, n)); } catch (e) { fail(e); } });
   });
@@ -312,7 +312,7 @@ const nextPage = () => res && !res.end && find(res.word, res.page + 1);
 let film = 0;
 function play(frames, w) {
   const turn = ++film, box = $('.roll'), c = document.createElement('canvas'), g = c.getContext('2d'), k = Math.min(1, 1200 / Math.max(w.w, w.h));
-  c.width = Math.round(w.w * k); c.height = Math.round(w.h * k); c.className = 'fit'; box.replaceChildren(c);
+  c.width = Math.round(w.w * k); c.height = Math.round(w.h * k); c.className = 'fit'; c.style.cssText = `--w:${c.width};--r:${c.width / c.height}`; box.replaceChildren(c);
   const pics = frames.map(f => { const i = new Image(); i.src = convertFileSrc(f.url, 'pximg'); return i; });
   let at = 0, on = !matchMedia('(prefers-reduced-motion:reduce)').matches, due = 0;
   const show = () => { c.dataset.at = at; g.clearRect(0, 0, c.width, c.height); g.drawImage(pics[at], 0, 0, c.width, c.height); };
@@ -338,7 +338,7 @@ async function big(id) {
   if (touch && history.state !== 'big') history.pushState('big', '');
   cur = byId.get(id); stood = Math.max(0, list.findIndex(w => w.id === id)); const turn = ++shown; toggle = null;
   $('#big').innerHTML = `<div class="stage"><div class="roll"><img src="${src(thumb(cur.url))}" alt="${esc(cur.t)}" class="fit" ${size(cur.w, cur.h)}></div><button class="nx" style="left:0" data-a="prev" aria-label="前">${ic('l')}</button><button class="nx" style="right:0" data-a="next" aria-label="次">${ic('r')}</button></div><aside></aside>`;
-  $('#big').hidden = false; side(); $('#big').scrollTop = 0; $('#big').focus({ preventScroll: true });
+  $('#big').style.setProperty('--z', scale()); $('#big').hidden = false; side(); $('#big').scrollTop = 0; $('#big').focus({ preventScroll: true });
   await new Promise(r => setTimeout(r, 250));   // skipping past a work does not ask pixiv for it
   if (turn !== shown || cur.gone) return;
   tell(cur);
@@ -346,7 +346,7 @@ async function big(id) {
     if (cur.k === 2) { const f = cur.film ||= await invoke('ugoira', { id }); if (turn === shown) play(f, cur); return; }
     const l = cur.pages ||= await invoke('pages', { id });
     if (turn !== shown) return;
-    $('.roll').innerHTML = l.map((p, i) => `<img src="${src(p.url)}" alt="${esc(cur.t)} ${i + 1}" loading="lazy" class="${l.length === 1 && p.h / p.w < TALLEST ? 'fit' : ''} ${i ? 'wait' : ''}" ${size(p.w, p.h)} ${i ? '' : `style="background:url('${src(thumb(cur.url))}') 0 0/100% 100% no-repeat"`}>`).join('');
+    $('.roll').innerHTML = l.map((p, i) => `<img src="${src(p.url)}" alt="${esc(cur.t)} ${i + 1}" loading="lazy" class="${l.length === 1 && p.h / p.w < TALLEST ? 'fit' : ''} ${i ? 'wait' : ''}" ${size(p.w, p.h, i ? '' : `background:url('${src(thumb(cur.url))}') 0 0/100% 100% no-repeat`)}>`).join('');
   } catch (e) { if (turn === shown) fail(e); }
 }
 // The caption and the artist's picture, asked for once each. A work reads fine without them, so a failure stays quiet.
@@ -368,7 +368,25 @@ function caption(html) {
 }
 const TALLEST = 2.2;
 // pixiv's large picture is at most 1200 on its longer side; reserving that keeps the view still while it loads.
-const size = (w, h) => { const k = Math.min(1, 1200 / Math.max(w, h)); return `width="${Math.round(w * k)}" height="${Math.round(h * k)}"`; };
+const size = (w, h, css = '') => { const k = Math.min(1, 1200 / Math.max(w, h)), a = Math.round(w * k), b = Math.round(h * k); return `width="${a}" height="${b}" draggable="false" style="--w:${a};--r:${a / b};${css}"`; };
+// How large the opened pictures are: 1 fills the window. Ctrl with the wheel changes it, and it stays for the next works.
+const EASE = .85, scale = () => +S.look?.big || EASE;
+let keepScale = 0;
+function rescale(to, x, y) {
+  const big = $('#big'), roll = $('.roll'); if (!roll) return;
+  const at = [...roll.children].find(i => { const q = i.getBoundingClientRect(); return x >= q.left && x <= q.right && y >= q.top && y <= q.bottom; }), was = at?.getBoundingClientRect();
+  S.look = { ...S.look, big: Math.min(4, Math.max(.2, to)) }; big.style.setProperty('--z', scale());
+  // The spot under the pointer stays under it.
+  if (at) { const q = at.getBoundingClientRect(); roll.scrollLeft += q.left + q.width * (x - was.left) / was.width - x; big.scrollTop += q.top + q.height * (y - was.top) / was.height - y; }
+  clearTimeout(keepScale); keepScale = setTimeout(save, 400);
+}
+$('#big').addEventListener('wheel', e => { if (!e.ctrlKey) return; e.preventDefault(); rescale(scale() * Math.exp(-Math.max(-120, Math.min(120, e.deltaY * (e.deltaMode ? 33 : 1))) * .0015), e.clientX, e.clientY); }, { passive: false });
+// A picture larger than the window is moved by dragging it.
+let pan = null, panned = false;
+$('#big').addEventListener('pointerdown', e => { panned = false; if (e.button === 0 && e.pointerType === 'mouse' && e.target.closest('.roll')) pan = { x: e.clientX, y: e.clientY, l: $('.roll').scrollLeft, t: $('#big').scrollTop }; });
+addEventListener('pointermove', e => { if (!pan || !$('.roll')) return; const x = e.clientX - pan.x, y = e.clientY - pan.y; if (!panned && Math.hypot(x, y) < 5) return; panned = true; $('#big').classList.add('pan'); $('.roll').scrollLeft = pan.l - x; $('#big').scrollTop = pan.t - y; });
+for (const t of ['pointerup', 'pointercancel', 'blur']) addEventListener(t, () => { pan = null; $('#big').classList.remove('pan'); });
+$('#big').addEventListener('click', e => { if (panned && e.target.closest('.roll')) { e.stopPropagation(); e.preventDefault(); } panned = false; }, true);
 // More by the same artist, from what is already here. This asks pixiv for nothing.
 function others(w) {
   const no = blocker(S), l = works.filter(x => x.uid === w.uid && x.id !== w.id && !x.gone && !no(x)).sort((a, b) => b.id - a.id).slice(0, 12);
@@ -532,10 +550,10 @@ document.addEventListener('contextmenu', e => {
   if (e.target.closest('input')) return; e.preventDefault();
   const f = +e.target.closest('.dir,.path [data-f]')?.dataset.f; if (f) return dirMenu(f, e.clientX, e.clientY);
   const w = byId.get(+e.target.closest('[data-w]')?.dataset.w); if (!w) return;
-  if (sel.has(w.id) && !cur) { const ids = [...sel]; if (v.page !== 'shelf') return menu(mi('k', `${ids.length}個を棚に入れる`), e.clientX, e.clientY, () => keep(ids, e.clientX, e.clientY)); return menu(mi('m', `${ids.length}個をフォルダに移す`) + mi('off', `${ids.length}個を棚から外す`), e.clientX, e.clientY, i => i === 'm' ? move(ids, e.clientX, e.clientY) : takeOff(ids).catch(fail)); }
-  menu(mi('web', 'pixivで開く') + (w.shelf === 0 ? mi('off', '棚から外す') : mi('on', '棚に入れる')) + mi('move', w.shelf === 0 ? 'フォルダに移す' : 'フォルダに入れる') + (!cur ? mi('pick', '選択') : '') + '<hr>' + mi('u', 'ユーザーをブロック', 'red') + '<h3>タグをブロック</h3>' + w.tags.map(t => mi('t' + t, t, 'red')).join(''), e.clientX, e.clientY, i => {
+  if (sel.has(w.id) && !cur) { const ids = [...sel]; if (v.page !== 'shelf') return menu(mi('k', `${ids.length}個を本棚に入れる`), e.clientX, e.clientY, () => keep(ids, e.clientX, e.clientY)); return menu(mi('m', `${ids.length}個をフォルダに移す`) + mi('off', `${ids.length}個を本棚から外す`), e.clientX, e.clientY, i => i === 'm' ? move(ids, e.clientX, e.clientY) : takeOff(ids).catch(fail)); }
+  menu(mi('web', 'pixivで開く') + (w.shelf === 0 ? mi('off', '本棚から外す') : mi('on', '本棚に入れる')) + mi('move', w.shelf === 0 ? 'フォルダに移す' : 'フォルダに入れる') + (!cur ? mi('pick', '選択') : '') + '<hr>' + mi('u', 'ユーザーをブロック', 'red') + '<h3>タグをブロック</h3>' + w.tags.map(t => mi('t' + t, t, 'red')).join(''), e.clientX, e.clientY, i => {
     const set = (on) => { w.shelf = on ? 0 : 1; on ? invoke('shelve', { ids: [w.id], byHand: true }) : invoke('unshelve', { ids: [w.id] }); draw(); };
-    if (i === 'web') invoke('open_web', { id: w.id }).catch(fail); else if (i === 'move') move([w.id], e.clientX, e.clientY); else if (i === 'pick') choose(w); else if (i === 'on') { const had = w.shelf; set(true); toast('棚に入れた', () => had == null ? clear([w.id]).then(draw, fail) : set(false)); } else if (i === 'off') { set(false); toast('棚から外した', () => set(true)); }
+    if (i === 'web') invoke('open_web', { id: w.id }).catch(fail); else if (i === 'move') move([w.id], e.clientX, e.clientY); else if (i === 'pick') choose(w); else if (i === 'on') { const had = w.shelf; set(true); toast('本棚に入れた', () => had == null ? clear([w.id]).then(draw, fail) : set(false)); } else if (i === 'off') { set(false); toast('本棚から外した', () => set(true)); }
     else if (i === 'u') block('user', { id: w.uid, n: w.u }); else block('tag', i.slice(1));
   });
 });
@@ -547,6 +565,7 @@ document.addEventListener('input', e => {
 document.addEventListener('keydown', e => {
   if (e.key === 'F5' || (e.ctrlKey && e.key === 'r')) { e.preventDefault(); if (uid) v.page === 'mark' ? syncMarks() : v.page === 'find' ? v.word && find(v.word) : sync(); return; }
   if (e.ctrlKey && e.key === 'f') { e.preventDefault(); ($('#q') || $('#word'))?.select(); return; }
+  if (cur && e.ctrlKey && ['+', ';', '=', '-', '0'].includes(e.key)) { e.preventDefault(); rescale(e.key === '0' ? EASE : scale() * (e.key === '-' ? 1 / 1.2 : 1.2), innerWidth / 2, innerHeight / 2); return; }
   if (e.altKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) { e.preventDefault(); e.key === 'ArrowLeft' ? back() : forward(); return; }
   if (e.key === 'Escape') { if (!$('#menu').hidden) $('#menu').hidden = true; else if (cur) shut(); else if (sel.size) { unpick(); marks(); } return; }
   if (e.ctrlKey && e.key === 'a' && $('.grid') && !cur && !e.target.closest('input')) { e.preventDefault(); all(); return; }

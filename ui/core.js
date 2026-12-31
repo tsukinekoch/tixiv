@@ -18,7 +18,7 @@ export const LOOK = {
   zoom: ['表示倍率', { 100: '100%', 90: '90%', 110: '110%', 125: '125%', 150: '150%' }],
   load: ['画像の表示', { pixel: 'ピクセル', fade: 'フェード', off: '即時' }],
   names: ['作品名・作者', { off: '非表示', on: '表示' }],
-  start: ['起動画面', { new: '新着', find: '検索', shelf: '棚', mark: 'ブックマーク' }],
+  start: ['起動画面', { new: '新着', find: '検索', shelf: '本棚', mark: 'ブックマーク' }],
 };
 export const look = (s, k) => (s.look?.[k] in LOOK[k][1] ? s.look[k] : k === 'zoom' ? '100' : Object.keys(LOOK[k][1])[0]);
 // A tab shows works with any of its words, or only those with every one when `all` is on. What it puts on the shelf goes by `every` instead.

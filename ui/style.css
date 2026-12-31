@@ -40,7 +40,7 @@ input[type=range]{accent-color:var(--ac);width:110px}
 .w h2{font-size:14px;font-weight:700;line-height:1.35;margin:7px 0 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .w .by{font-size:13px;color:var(--sub);display:block;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.w .by:hover{color:var(--ac)}
 .over{position:absolute;inset:auto 0 0;padding:22px 6px 6px;display:flex;flex-wrap:wrap;gap:4px;background:linear-gradient(transparent,#000b);opacity:0;pointer-events:none;border-radius:0 0 4px 4px}
-.shot{position:relative}.shot:hover .over,.shot:focus-within .over{opacity:1;pointer-events:auto}
+.shot{position:relative}.shot:hover .over,.shot:focus-within .over{opacity:1}.shot:hover .over button,.shot:focus-within .over button{pointer-events:auto}
 .over button{color:#fff;background:#000a;font-size:12px;padding:3px 7px;border-radius:4px}.over button:hover{background:#0b62b8}
 .hrt{position:absolute;top:6px;right:6px;width:34px;height:34px;display:grid;place-items:center;border-radius:6px;background:#0009;color:#fff;opacity:0}
 .shot:hover .hrt,.hrt:focus-visible,.hrt[aria-pressed=true]{opacity:1}.hrt[aria-pressed=true] svg{fill:#ff5d73;stroke:#ff5d73}
@@ -111,3 +111,5 @@ nav .upd{margin:4px 12px 0;padding:0 12px;border-radius:6px;background:var(--ac)
 @media(max-width:760px) and (hover:none){.rule{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}.rule>*{flex:none}}
 @media(max-width:760px){.sw{margin-inline-start:6px}#big .stage{padding:0}#big .nx{background:none}#toast{bottom:72px}}
 .reach{margin-top:24px;color:var(--sub);font-size:13px;text-align:center;font-variant-numeric:tabular-nums}.reach+.more{margin-top:12px}.reach+.none{padding:8px 0 40px}
+/* Tags lie over the picture, which opens the work: they keep to one line, or two on a wide card, and presses between them go through. */
+.over{padding-bottom:0;border-bottom:6px solid #000b;height:52px;overflow:hidden}.over button{height:24px;line-height:18px;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}@container(min-width:400px){.over{height:80px}}

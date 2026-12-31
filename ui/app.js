@@ -217,6 +217,10 @@ const target = e => {
   return drag.dir && under(folders, drag.dir).has(+t.dataset.f) ? null : t;
 };
 const clearDrop = () => document.querySelectorAll('.drop').forEach(x => x.classList.remove('drop'));
+// A list redrawn between press and release swallows the click, so the same work under the pointer is opened from here.
+let press = null;
+document.addEventListener('pointerdown', e => { const b = e.button === 0 && e.target.closest('.pic'); press = b ? { b, id: b.closest('.w').dataset.w } : null; });
+document.addEventListener('pointerup', e => { const p = press; press = null; if (!p || p.b.isConnected) return; const b = document.elementFromPoint(e.clientX, e.clientY)?.closest('.pic'); if (b?.closest('.w').dataset.w === p.id) b.click(); });
 document.addEventListener('dragstart', e => {
   const c = e.target.closest?.('.dir,.w[draggable]'); if (!c) return e.preventDefault();
   const id = +c.dataset.w; drag = c.dataset.f ? { dir: +c.dataset.f } : { ids: sel.has(id) ? [...sel] : [id] };

@@ -235,6 +235,30 @@ async fn pages(app: AppHandle, p: State<'_, Pipe>, id: i64) -> Result<Value, Str
     Ok(l.iter().map(|x| json!({ "url": x["urls"]["regular"], "w": x["width"], "h": x["height"] })).collect())
 }
 
+/// What the artist wrote under a work, as pixiv's HTML. The page turns it into plain text and links.
+#[tauri::command]
+async fn about(app: AppHandle, p: State<'_, Pipe>, id: i64) -> Result<Value, String> {
+    let b = p.get(&app, &format!("/ajax/illust/{id}?lang=ja"), 400).await?;
+    Ok(b["description"].clone())
+}
+
+/// The artist's own picture.
+#[tauri::command]
+async fn face(app: AppHandle, p: State<'_, Pipe>, uid: i64) -> Result<Value, String> {
+    let b = p.get(&app, &format!("/ajax/user/{uid}?full=0&lang=ja"), 400).await?;
+    Ok(b["imageBig"].as_str().or(b["image"].as_str()).into())
+}
+
+/// A link in a caption, for the owner's own browser. Nothing but web addresses gets through.
+#[tauri::command]
+async fn open_link(app: AppHandle, url: String) -> Result<(), String> {
+    let u = tauri::Url::parse(&url).map_err(|_| "refused")?;
+    if !matches!(u.scheme(), "https" | "http") {
+        return Err("refused".into());
+    }
+    page::open_out(&app, u.as_str()).await
+}
+
 /// One page of pixiv's own search.
 #[tauri::command]
 async fn search(app: AppHandle, s: State<'_, Store>, p: State<'_, Pipe>, word: String, target: String, old: bool, mode: String, no_ai: bool, page: u32) -> Result<Value, String> {
@@ -320,7 +344,7 @@ pub fn run() {
                 })
             });
         })
-        .invoke_handler(tauri::generate_handler![load, save, look, sign_in, sync_feed, older, sync_marks, mark, star, shelve, unshelve, undo_shelve, folder, drop_folder, pages, search, ugoira, open_web, newer, update])
+        .invoke_handler(tauri::generate_handler![load, save, look, sign_in, sync_feed, older, sync_marks, mark, star, shelve, unshelve, undo_shelve, folder, drop_folder, pages, search, ugoira, about, face, open_web, open_link, newer, update])
         .setup(|app| {
             let dir = app.path().app_local_data_dir()?;
             std::fs::create_dir_all(&dir)?;

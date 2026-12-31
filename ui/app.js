@@ -1,4 +1,4 @@
-import { FIND, AGE, AI, defaults, matcher, isJust, upgrade, blocker, pick, place, prepare, thumb, norm, SORT, inside, tree, under, path, freeName, LOOK, look } from './core.js';
+import { FIND, AGE, AI, defaults, matcher, isJust, upgrade, blocker, pick, place, prepare, thumb, norm, SORT, inside, tree, under, path, freeName, LOOK, look, goal } from './core.js';
 const { invoke, convertFileSrc } = window.__TAURI__.core, { listen } = window.__TAURI__.event;
 const $ = s => document.querySelector(s), esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt()};`);
 const P = {
@@ -8,7 +8,7 @@ const P = {
   find: '<circle cx="11" cy="11" r="6"/><path d="m16 16 4 4"/>', plus: '<path d="M12 5v14M5 12h14"/>', x: '<path d="m6 6 12 12M18 6 6 18"/>', down: '<path d="m7 10 5 5 5-5"/>',
   up: '<path d="M12 19V5M6 11l6-6 6 6"/>', dn: '<path d="M12 5v14M6 13l6 6 6-6"/>', l: '<path d="m15 5-7 7 7 7"/>', r: '<path d="m9 5 7 7-7 7"/>',
   back: '<path d="M20 12H4.500M11 5.500 4.500 12l6.500 6.500"/>',
-  check: '<circle cx="12" cy="12" r="8.500"/><path d="m8.200 12.200 2.700 2.700 5-5.500"/>',
+  tick: '<path d="m5.500 12.500 4.500 4.500 8.500-10"/>',
   gear: '<path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.500"/><circle cx="8" cy="17" r="2.500"/>',
   world: '<circle cx="12" cy="12" r="8.5"/><path d="M3.500 12h17M12 3.500c5 5 5 12 0 17M12 3.500c-5 5-5 12 0 17"/>', play: '<path d="M8 5v14l11-7Z"/>', pause: '<path d="M8 5v14M16 5v14"/>', star: '<path d="m12 4 2.5 5.2 5.5.8-4 4 1 5.700-5-2.700-5 2.700 1-5.700-4-4 5.500-.8Z"/>', sync: '<path d="M19 8a8 8 0 1 0 1 6M20 4v5h-5"/>', out: '<path d="M10 5H5v14h14v-5M14 5h5v5M19 5l-8 8"/>',
 };
@@ -20,7 +20,7 @@ const SAY = {
 const say = e => SAY[e] || `エラー（${e}）`;
 let settled = false, S = defaults(), works = [], byId = new Map(), uid = null, seenTo = 0, ended = false, busy = '', note = '', newer = null, got = null;
 let seeking = false, res = null;   // the search on screen: { word, ids, total, page, end }
-let folders = [], sel = new Set(), anchor = null, drag = null, picking = false;   // the shelf, and the works chosen in any list
+let folders = [], sel = new Set(), anchor = null, drag = null;   // the shelf, and the works chosen in any list
 const touch = matchMedia('(hover:none)').matches;   // a phone: no pointer to hover or drag with
 const v = { dir: 0, page: 'new', ex: 0, q: '', tag: null };
 let list = [], spots = { at: [] }, cur = null, undo = null, tm;
@@ -40,8 +40,10 @@ const allUsers = () => { const m = new Map(); for (const w of works) if (w.uid &
 
 const stars = n => `<div class="stars">${[1, 2, 3, 4, 5].map(i => `<button data-a="star" data-n="${i}" class="${i <= n ? 'on' : ''}" aria-label="評価${i}">${ic('star')}</button>`).join('')}</div>`;
 const src = u => esc(convertFileSrc(u, 'pximg'));
-const pic = w => w.gone && !w.url ? '<span class="lost">閲覧不可</span>' : `<img src="${src(thumb(w.url))}" data-alt="${src(w.url)}" alt="" draggable="false">`;
-const card = w => `<div class="shot"><button class="pic" data-a="open" aria-label="${esc(w.t || '作品')}を開く">${pic(w)}</button>${w.k === 2 ? '<span class="pg">うごイラ</span>' : w.n > 1 ? `<span class="pg">${w.n}枚</span>` : ''}<button class="hrt" data-a="mark" aria-pressed="${w.bid != null}" aria-label="ブックマーク">${ic('heart')}</button>${w.shelf === 0 && v.page !== 'shelf' ? `<span class="kept" title="棚に追加済み">${ic('shelf')}</span>` : ''}</div>${look(S, 'names') === 'on' ? `<h2>${esc(w.t)}</h2><button class="by" data-a="user">${esc(w.u)}</button>` : ''}${v.page === 'mark' ? stars(w.star) : ''}`;
+// A picture arrives with an effect the first time only; scrolling back to it shows it at once.
+const met = new Set(), soon = u => (met.has(convertFileSrc(u, 'pximg')) ? '' : 'class="wait"');
+const pic = w => w.gone && !w.url ? '<span class="lost">閲覧不可</span>' : `<img ${soon(thumb(w.url))} src="${src(thumb(w.url))}" data-alt="${src(w.url)}" alt="" draggable="false">`;
+const card = w => `<div class="shot"><button class="pic" data-a="open" aria-label="${esc(w.t || '作品')}を開く">${pic(w)}</button>${w.k === 2 ? '<span class="pg">うごイラ</span>' : w.n > 1 ? `<span class="pg">${w.n}枚</span>` : ''}<button class="box" data-a="pick" aria-pressed="${sel.has(w.id)}" aria-label="選択"><i>${ic('tick')}</i></button><button class="hrt" data-a="mark" aria-pressed="${w.bid != null}" aria-label="ブックマーク">${ic('heart')}</button>${w.shelf === 0 && v.page !== 'shelf' ? `<span class="kept" title="棚に追加済み">${ic('shelf')}</span>` : ''}</div>${look(S, 'names') === 'on' ? `<h2>${esc(w.t)}</h2><button class="by" data-a="user">${esc(w.u)}</button>` : ''}${v.page === 'mark' ? stars(w.star) : ''}`;
 
 const NAV = [['new', '新着', 'new'], ['find', '検索', 'world'], ['shelf', '棚', 'shelf'], ['mark', 'ブックマーク', 'heart']], ASIDE = [['block', 'ブロック', 'block'], ['set', '設定', 'gear']];
 function nav() {
@@ -53,7 +55,7 @@ function head() {
   $('#bar').innerHTML = `<h1>${[...NAV, ...ASIDE].find(x => x[0] === p)[1]}</h1>` + (p === 'block' || p === 'set' ? '' : p === 'find' ? `<form class="find wide" id="ask">${ic('find')}<input id="word" list="dl-word" value="${esc(v.word || '')}" aria-label="pixivで検索" spellcheck="false" autocomplete="off">${res ? `<b class="sum">${res.total.toLocaleString()}個</b>` : ''}</form><datalist id="dl-word">${allTags().slice(0, 1000).map(t => `<option value="${esc(t)}">`).join('')}</datalist><button class="tool" data-a="target">${FIND[S.target]}${ic('down')}</button><button class="tool" data-a="age">${AGE[S.mode]}${ic('down')}</button><button class="tool" data-a="old" aria-label="${S.old ? '古い順' : '新しい順'}">${S.old ? '古い順' : '新しい順'}</button>${across()}` :
     (p === 'new' || p === 'mark' ? `<button class="tool ${busy ? 'spin' : ''}" data-a="sync" aria-label="更新" title="更新 (F5)">${ic('sync')}</button>` : '') +
     (p === 'mark' ? `<button class="tool" data-a="sort">${SORT[S.sort][0]}${ic('down')}</button><button class="tool" data-a="dir" aria-label="${S.desc ? '降順' : '昇順'}">${ic(S.desc ? 'dn' : 'up')}</button>` : '') +
-    `${across()}<label class="find">${ic('find')}<input id="q" value="${esc(v.q)}" placeholder="作品・作者・タグ" spellcheck="false"></label>`) + `<span class="side">${uid && p !== 'block' && p !== 'set' ? `<button data-a="pick" aria-label="選択" title="選択" aria-pressed="${picking || sel.size > 0}">${ic('check')}</button>` : ''}${ASIDE.map(([k, t, i]) => `<button data-p="${k}" aria-label="${t}" title="${t}" ${k === p ? 'aria-current="page"' : ''}>${ic(i)}</button>`).join('')}</span>`;
+    `${across()}<label class="find">${ic('find')}<input id="q" value="${esc(v.q)}" placeholder="作品・作者・タグ" spellcheck="false"></label>`) + `<span class="side">${ASIDE.map(([k, t, i]) => `<button data-p="${k}" aria-label="${t}" title="${t}" ${k === p ? 'aria-current="page"' : ''}>${ic(i)}</button>`).join('')}</span>`;
   // A finished sync redraws the bar; whatever is being typed stays.
   const again = typed && $('#bar').querySelector('#' + CSS.escape(typed.id || '-'));
   if (again) { again.value = typed.value; again.focus(); again.setSelectionRange?.(typed.a, typed.b); }
@@ -72,10 +74,9 @@ function head() {
     if (v.tag && !top.some(x => x[0] === v.tag)) top.unshift([v.tag, c.get(v.tag) || 0]);
     s = `<div class="rule many">${top.map(([t, n]) => `<button class="chip" data-a="bt" data-t="${esc(t)}" aria-pressed="${v.tag === t}" title="${esc(t)}"><span>${esc(t)}</span><em>${n}</em></button>`).join('')}</div>`;
   }
-  if (picking || sel.size) {
-    const none = sel.size ? '' : 'disabled';
-    s += `<div class="rule picks"><b>${sel.size}個選択</b><button class="chip" data-a="selall" ${listed().length > sel.size ? '' : 'disabled'}>すべて選択</button>${p === 'shelf' ? `<button class="chip" data-a="moveto" ${none}>フォルダに移す</button><button class="chip red" data-a="takeoff" ${none}>棚から外す</button>` : `<button class="chip go" data-a="keep" ${none}>棚に入れる</button>`}<button class="chip" data-a="unsel">キャンセル</button></div>`;
-  }
+  // The actions for chosen works lie over the page buttons, so that choosing never moves the pictures.
+  $('#picks').hidden = !sel.size;
+  if (sel.size) $('#picks').innerHTML = `<b>${sel.size}個選択</b><button class="chip" data-a="selall" ${listed().length > sel.size ? '' : 'disabled'}>すべて選択</button>${p === 'shelf' ? '<button class="chip" data-a="moveto">フォルダに移す</button><button class="chip red" data-a="takeoff">棚から外す</button>' : '<button class="chip go" data-a="keep">棚に入れる</button>'}<button class="chip" data-a="unsel">キャンセル</button>`;
   $('#sub').innerHTML = s;
 }
 function body() {
@@ -113,7 +114,7 @@ function grow() {
 }
 function foot() { $('#view>.foot')?.remove(); $('#view').insertAdjacentHTML('beforeend', more()); }
 // Room under each picture for its title, artist and stars, and the gap to the next one.
-const below = () => (look(S, 'names') === 'on' ? 50 : v.page === 'mark' ? 4 : 0) + (v.page === 'mark' ? 24 : 0) + (look(S, 'names') === 'on' || v.page === 'mark' ? 12 : 4);
+const below = () => (look(S, 'names') === 'on' ? 50 : v.page === 'mark' ? 4 : 0) + (v.page === 'mark' ? 24 : 0) + (look(S, 'names') === 'on' || v.page === 'mark' ? 12 : 8);
 const cutAt = () => v.page === 'new' ? list.findIndex(w => w.id <= seenTo) : -1;
 // Positions are worked out for everything; only the cards near the screen exist.
 function lay() {
@@ -139,7 +140,7 @@ function paint() {
   });
 }
 function refresh(w) { const e = $(`.w[data-w="${w.id}"]`); if (e) e.innerHTML = card(w); }
-const draw = () => { const y = $('#view').scrollTop; head(); body(); $('#view').classList.toggle('picking', picking || sel.size > 0); $('#view').scrollTop = y; paint(); if (cur) side(); };
+const draw = () => { const y = $('#view').scrollTop; head(); body(); $('#view').classList.toggle('picking', sel.size > 0); $('#view').scrollTop = y; paint(); if (cur) side(); };
 const go = () => { leave($('#view').scrollTop); draw(); $('#view').scrollTop = 0; paint(); };
 
 // ---- back and forward, like a browser: the side buttons of a mouse, or Alt with an arrow
@@ -166,7 +167,7 @@ function travel(from, to) {
     return;
   }
 }
-function back() { if (!$('#menu').hidden) $('#menu').hidden = true; else if (cur) shut(); else if (picking || sel.size) { unpick(); marks(); } else travel(past, ahead); }
+function back() { if (!$('#menu').hidden) $('#menu').hidden = true; else if (cur) shut(); else if (sel.size) { unpick(); marks(); } else travel(past, ahead); }
 function forward() { if ($('#menu').hidden && !cur) travel(ahead, past); }
 document.addEventListener('mousedown', e => { if (e.button > 2) e.preventDefault(); });
 document.addEventListener('mouseup', e => { if (e.button === 3 || e.button === 4) { e.preventDefault(); e.button === 3 ? back() : forward(); } });
@@ -258,7 +259,7 @@ function choose(w, range) {
   if (range && a >= 0) for (const x of list.slice(Math.min(a, b), Math.max(a, b) + 1)) sel.add(x.id); else { sel.has(w.id) ? sel.delete(w.id) : sel.add(w.id); anchor = w.id; }
   marks();
 }
-const unpick = () => { sel.clear(); picking = false; };
+const unpick = () => sel.clear();
 // Works already on the shelf stay in their folders; sorting them is done there.
 function keep(ids, x, y) {
   const l = ids.filter(i => { const w = byId.get(i); return w && !w.gone && w.shelf !== 0; }), had = ids.length - l.length;
@@ -266,7 +267,7 @@ function keep(ids, x, y) {
   pickDir(x, y, to => put(l, to, had).catch(fail));
 }
 const all = () => { for (const w of list) sel.add(w.id); marks(); };
-function marks() { head(); $('#view').classList.toggle('picking', picking || sel.size > 0); for (const e of document.querySelectorAll('.w')) e.classList.toggle('sel', sel.has(+e.dataset.w)); }
+function marks() { head(); $('#view').classList.toggle('picking', sel.size > 0); for (const e of document.querySelectorAll('.w')) { const on = sel.has(+e.dataset.w); e.classList.toggle('sel', on); e.querySelector('.box')?.setAttribute('aria-pressed', on); } }
 const target = e => {
   const t = drag && e.target.closest?.('.dir,.path [data-f]'); if (!t) return null;
   return drag.dir && under(folders, drag.dir).has(+t.dataset.f) ? null : t;
@@ -340,12 +341,30 @@ async function big(id) {
   $('#big').hidden = false; side(); $('#big').scrollTop = 0; $('#big').focus({ preventScroll: true });
   await new Promise(r => setTimeout(r, 250));   // skipping past a work does not ask pixiv for it
   if (turn !== shown || cur.gone) return;
+  tell(cur);
   try {
     if (cur.k === 2) { const f = cur.film ||= await invoke('ugoira', { id }); if (turn === shown) play(f, cur); return; }
     const l = cur.pages ||= await invoke('pages', { id });
     if (turn !== shown) return;
-    $('.roll').innerHTML = l.map((p, i) => `<img src="${src(p.url)}" alt="${esc(cur.t)} ${i + 1}" loading="lazy" class="${l.length === 1 && p.h / p.w < TALLEST ? 'fit' : ''}" ${size(p.w, p.h)}>`).join('');
+    $('.roll').innerHTML = l.map((p, i) => `<img src="${src(p.url)}" alt="${esc(cur.t)} ${i + 1}" loading="lazy" class="${l.length === 1 && p.h / p.w < TALLEST ? 'fit' : ''} ${i ? 'wait' : ''}" ${size(p.w, p.h)} ${i ? '' : `style="background:url('${src(thumb(cur.url))}') 0 0/100% 100% no-repeat"`}>`).join('');
   } catch (e) { if (turn === shown) fail(e); }
+}
+// The caption and the artist's picture, asked for once each. A work reads fine without them, so a failure stays quiet.
+const told = new Map(), faces = new Map();
+async function tell(w) {
+  const at = () => cur?.id === w.id && side();
+  if (!told.has(w.id)) await invoke('about', { id: w.id }).then(t => { told.set(w.id, caption(t || '')); at(); }, () => {});
+  if (cur?.id === w.id && w.uid && !faces.has(w.uid)) await invoke('face', { uid: +w.uid }).then(u => { faces.set(w.uid, u); at(); }, () => {});
+}
+// Only text, line breaks and links survive from pixiv's HTML.
+function caption(html) {
+  const walk = n => [...n.childNodes].map(c => {
+    if (c.nodeType === 3) return esc(c.data); if (c.nodeType !== 1) return '';
+    if (c.tagName === 'BR') return '\n'; if (c.tagName === 'SCRIPT' || c.tagName === 'STYLE') return '';
+    const t = walk(c), u = c.tagName === 'A' && goal(c.getAttribute('href') || '');
+    return u ? `<button data-a="link" data-u="${esc(u)}" title="${esc(u)}">${t}</button>` : c.tagName === 'P' || c.tagName === 'DIV' ? t + '\n' : t;
+  }).join('');
+  return walk(new DOMParser().parseFromString(html, 'text/html').body).trim();
 }
 const TALLEST = 2.2;
 // pixiv's large picture is at most 1200 on its longer side; reserving that keeps the view still while it loads.
@@ -353,12 +372,12 @@ const size = (w, h) => { const k = Math.min(1, 1200 / Math.max(w, h)); return `w
 // More by the same artist, from what is already here. This asks pixiv for nothing.
 function others(w) {
   const no = blocker(S), l = works.filter(x => x.uid === w.uid && x.id !== w.id && !x.gone && !no(x)).sort((a, b) => b.id - a.id).slice(0, 12);
-  return l.length ? `<h3>この作者の作品</h3><div class="others">${l.map(x => `<button data-a="open" data-w="${x.id}" aria-label="${esc(x.t || '作品')}を開く"><img src="${src(thumb(x.url))}" data-alt="${src(x.url)}" alt="" loading="lazy" draggable="false"></button>`).join('')}</div>` : '';
+  return l.length ? `<h3>この作者の作品</h3><div class="others">${l.map(x => `<button data-a="open" data-w="${x.id}" aria-label="${esc(x.t || '作品')}を開く"><img ${soon(thumb(x.url))} src="${src(thumb(x.url))}" data-alt="${src(x.url)}" alt="" loading="lazy" draggable="false"></button>`).join('')}</div>` : '';
 }
 function side() {
   const w = cur, was = $('#big [data-a=play]');
   $('#big aside').dataset.w = w.id;
-  $('#big aside').innerHTML = `<button class="x" data-a="close" aria-label="閉じる">${ic('back')}</button><h2>${esc(w.t)}</h2><button data-a="user">${esc(w.u)}</button><div class="tg">${w.tags.map(t => `<button class="chip" data-a="tag" data-t="${esc(t)}">${esc(t)}</button>`).join('')}</div>${w.d ? `<time>${new Date(w.d).toLocaleString('ja-JP', { dateStyle: 'medium', timeStyle: 'short' })}</time>` : ''}${w.bid != null ? stars(w.star) : ''}<div class="act">${w.k === 2 ? `<button class="tool" data-a="play">${ic('play')}再生</button>` : ''}<button class="tool" data-a="web">${ic('out')}pixivで開く</button></div><button class="fab" data-a="mark" aria-pressed="${w.bid != null}" aria-label="${w.bid != null ? 'ブックマークを解除' : 'ブックマーク'}">${ic('heart')}</button>${others(w)}`;
+  $('#big aside').innerHTML = `<button class="x" data-a="close" aria-label="閉じる">${ic('back')}</button><button class="who" data-a="user"><span class="face">${faces.get(w.uid) ? `<img src="${src(faces.get(w.uid))}" alt="">` : esc([...w.u][0] || '')}</span><b>${esc(w.u)}</b></button><h2>${esc(w.t)}</h2>${told.get(w.id) ? `<div class="cap">${told.get(w.id)}</div>` : ''}<div class="tg">${w.tags.map(t => `<button class="chip" data-a="tag" data-t="${esc(t)}">${esc(t)}</button>`).join('')}</div>${w.d ? `<time>${new Date(w.d).toLocaleString('ja-JP', { dateStyle: 'medium', timeStyle: 'short' })}</time>` : ''}${w.bid != null ? stars(w.star) : ''}${w.k === 2 ? `<div class="act"><button class="tool" data-a="play">${ic('play')}再生</button></div>` : ''}<button class="fab" data-a="mark" aria-pressed="${w.bid != null}" aria-label="${w.bid != null ? 'ブックマークを解除' : 'ブックマーク'}">${ic('heart')}</button>${others(w)}`;
   if (was && toggle) $('#big [data-a=play]').replaceWith(was);
 }
 // A work that has left the list meanwhile gives its place to the one after it.
@@ -478,7 +497,7 @@ document.addEventListener('click', e => {
   if (d.p) { if (d.p === v.page) v.dir = 0; unpick(); Object.assign(v, { page: d.p, q: '' }); go(); if (d.p === 'find' && !res) $('#word').focus(); return; }
   if (d.e) { v.ex = +d.e; empty = 0; go(); return; }
   ({
-    login() { invoke('sign_in').catch(fail); }, open() { !cur && (picking || sel.size || e.ctrlKey || e.shiftKey) ? choose(w, e.shiftKey) : big(w.id); }, prev() { step(-1); }, next() { step(1); }, close: shut, web() { invoke('open_web', { id: w.id }).catch(fail); },
+    login() { invoke('sign_in').catch(fail); }, open() { !cur && (sel.size || e.ctrlKey || e.shiftKey) ? choose(w, e.shiftKey) : big(w.id); }, prev() { step(-1); }, next() { step(1); }, close: shut, link() { const id = +/^https:\/\/www\.pixiv\.net\/(?:en\/)?artworks\/(\d+)/.exec(d.u)?.[1]; if (byId.has(id)) big(id); else invoke('open_link', { url: d.u }).catch(fail); },
     async update() { got = 0; nav(); S.resume = { ...spot(), res: null, y: $('#view').scrollTop }; await save(); try { await invoke('update', { version: newer }); } catch (e) { got = null; delete S.resume; save(); nav(); toast(e === 'net' ? '更新失敗・GitHubに接続できない' : say(e)); } },
     mark() { mark(w); }, tag() { tagMenu(d.t, x, y); },
     user() { menu(mi('s', 'この作者だけ') + '<hr>' + mi('b', 'ユーザーをブロック', 'red'), x, y, i => { if (i === 'b') block('user', { id: w.uid, n: w.u }); else { v.q = w.u; if (v.page === 'new') v.ex = 0; shut(); go(); } }); },
@@ -497,7 +516,7 @@ document.addEventListener('click', e => {
     async check() { b.disabled = true; const n = await lookout(); b.disabled = false; toast(n ? `${n}あり` : newer ? `${newer}あり` : '更新なし'); },
     cd() { cd(+d.f); }, dirmenu() { dirMenu(+d.f, x, y); }, mkdir() { askName(x, y, '', n => mkdir(v.dir, n).then(draw, fail)); }, deep() { S.deep = !S.deep; save(); go(); },
     selall() { all(); }, takeoff() { takeOff([...sel]).catch(fail); },
-    moveto() { move([...sel], x, y); }, keep() { keep([...sel], x, y); }, pick() { if (picking || sel.size) unpick(); else picking = true; marks(); }, unsel() { unpick(); marks(); },
+    moveto() { move([...sel], x, y); }, keep() { keep([...sel], x, y); }, pick() { choose(w, e.shiftKey); }, unsel() { unpick(); marks(); },
     freeuser() { change('ブロックを解除', () => { S.users = S.users.filter(u => u.id !== +d.t); }); }, freetag() { change('ブロックを解除', () => { S.tags = S.tags.filter(t => t !== d.t); }); },
   })[d.a]?.();
 });
@@ -529,13 +548,37 @@ document.addEventListener('keydown', e => {
   if (e.key === 'F5' || (e.ctrlKey && e.key === 'r')) { e.preventDefault(); if (uid) v.page === 'mark' ? syncMarks() : v.page === 'find' ? v.word && find(v.word) : sync(); return; }
   if (e.ctrlKey && e.key === 'f') { e.preventDefault(); ($('#q') || $('#word'))?.select(); return; }
   if (e.altKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) { e.preventDefault(); e.key === 'ArrowLeft' ? back() : forward(); return; }
-  if (e.key === 'Escape') { if (!$('#menu').hidden) $('#menu').hidden = true; else if (cur) shut(); else if (picking || sel.size) { unpick(); marks(); } return; }
+  if (e.key === 'Escape') { if (!$('#menu').hidden) $('#menu').hidden = true; else if (cur) shut(); else if (sel.size) { unpick(); marks(); } return; }
   if (e.ctrlKey && e.key === 'a' && $('.grid') && !cur && !e.target.closest('input')) { e.preventDefault(); all(); return; }
   if (e.key === 'Delete' && v.page === 'shelf' && !cur && sel.size && $('#menu').hidden && !e.target.closest('input')) { takeOff([...sel]).catch(fail); return; }
   if (cur && $('#menu').hidden && !e.target.closest('input')) { if (e.key === 'ArrowRight') step(1); if (e.key === 'ArrowLeft') step(-1); if (e.key === ' ' && toggle && !e.target.closest('button')) { e.preventDefault(); toggle(); } }
 });
 // A picture without the larger size falls back to the small one the list named. That one is already a cut square, so it is shown whole.
-document.addEventListener('error', e => { const i = e.target; if (i.tagName === 'IMG' && i.dataset.alt && i.src !== i.dataset.alt) { i.src = i.dataset.alt; delete i.dataset.alt; i.classList.add('whole'); } }, true);
+document.addEventListener('error', e => { const i = e.target; if (i.tagName === 'IMG' && i.dataset.alt && i.src !== i.dataset.alt) { i.src = i.dataset.alt; delete i.dataset.alt; i.classList.add('whole'); } else i.classList?.remove('wait'); }, true);
+document.addEventListener('load', e => {
+  const i = e.target; if (i.tagName === 'IMG' && i.style.background) i.style.background = '';   // the small one it lay over
+  if (i.tagName !== 'IMG' || !i.classList.contains('wait')) return;
+  i.classList.remove('wait'); const k = i.getAttribute('src'), how = look(S, 'load'); if (met.has(k)) return; met.add(k);
+  if (how === 'off' || matchMedia('(prefers-reduced-motion:reduce)').matches) return;
+  if (how === 'pixel' && !i.classList.contains('whole') && !i.closest('.roll')) pixels(i); else i.animate([{ opacity: 0 }, { opacity: 1 }], 260);
+}, true);
+// The picture sharpens out of coarse blocks, with a few of them out of place.
+const BLOCKS = [6, 12, 24, 48], BEAT = 70;
+function pixels(i) {
+  const box = i.parentElement, w = box.clientWidth, h = box.clientHeight; if (!w || !h) return;
+  const c = document.createElement('canvas'), g = c.getContext('2d'), ih = Math.min(i.naturalHeight, i.naturalWidth * h / w), tint = getComputedStyle(box).getPropertyValue('--glitch').trim();
+  c.className = 'px'; box.append(c);
+  const beat = n => {
+    if (!c.isConnected) return;
+    if (n === BLOCKS.length) { c.animate([{ opacity: 1 }, { opacity: 0 }], 110).onfinish = () => c.remove(); return; }
+    const a = c.width = BLOCKS[n], b = c.height = Math.max(1, Math.round(a * h / w)), any = m => Math.floor(Math.random() * m);
+    g.drawImage(i, 0, 0, i.naturalWidth, ih, 0, 0, a, b);
+    for (let k = 0; k < 3; k++) { const y = any(b), t = 1 + any(Math.ceil(b / 12)); g.drawImage(i, 0, ih * y / b, i.naturalWidth, ih * t / b, (any(2) ? 1 : -1) * (1 + any(Math.ceil(a / 6))), y, a, t); }
+    g.fillStyle = tint; for (let k = 0; k < a / 4; k++) g.fillRect(any(a), any(b), 1 + any(Math.ceil(a / 10)), 1);
+    setTimeout(beat, BEAT, n + 1);
+  };
+  beat(0);
+}
 // Reaching the end of the results asks for the next page. A failure leaves the button to press instead.
 $('#view').addEventListener('scroll', () => { paint(); const t = $('#view'); if (v.page === 'find' && !seeking && !cur && t.scrollTop > 0 && t.scrollTop + t.clientHeight > t.scrollHeight - 300 && !res?.stuck) nextPage(); onward(); }, { passive: true });
 let wide = 0; new ResizeObserver(() => { const w = $('#view').clientWidth; if (w !== wide) { wide = w; lay(); } }).observe($('#view'));

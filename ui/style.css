@@ -160,13 +160,8 @@ nav .upd{align-self:center;height:36px;margin:0 12px;border-radius:18px;flex:non
 nav .upd{width:var(--unit);justify-content:center;padding:0}.pri{min-width:112px;text-align:center}#menu{width:260px}
 #big .tg .chip{width:auto;height:28px}#menu .sug .chip{width:calc(50% - 3px);justify-content:flex-start}
 @container main (max-width:1140px){.bar>.wide{flex:1 1 calc(100% - 90px)}}
-/* Choosing works: a ring on every picture, no heart to hit by mistake. */
-.picks{align-items:center}.picks>b{width:110px;font-size:13px;font-variant-numeric:tabular-nums}.chip:disabled{opacity:.45;cursor:default}.chip.go:not(:disabled){background:var(--ac);color:var(--on);font-weight:700}.side [aria-pressed=true]{background:var(--sel);color:var(--ac)}
-.picking .hrt,.picking .hrt:not([aria-pressed=true]){display:none}.picking .pic::before{content:"";position:absolute;z-index:1;top:7px;left:7px;width:22px;height:22px;border-radius:50%;border:2px solid #fff;background:#0005;box-shadow:0 0 3px #0008}
-.picking .w.sel .pic::before{background:var(--ac) radial-gradient(circle,var(--on) 0 4px,transparent 5px);border-color:var(--on)}
+.chip:disabled{opacity:.45;cursor:default}.chip.go{background:var(--ac);color:var(--on);font-weight:700}
 .kept{position:absolute;left:6px;bottom:6px;color:#fff;pointer-events:none}.kept svg.i{width:18px;height:18px;filter:drop-shadow(0 0 2px #000c)}
-/* The actions for chosen works stay on one line and shrink alike. */
-.picks .chip{flex:0 1 var(--unit);padding:0;justify-content:center}@container main (max-width:780px){.picks>b{width:100%}.picks .chip{flex:1 1 0}}
 /* ---- narrow windows: every line is filled from edge to edge, and nothing drops to a line of its own */
 .bar h1{width:auto}
 @container main (max-width:920px){.bar:has(.find)::before{content:"";flex:0 0 100%;height:0;margin-top:-10px}.bar h1{order:-3;flex:1 1 auto}.bar>.num{order:-2}.bar>.side{order:-1}.bar>.wide{flex:1 1 100%}}
@@ -182,3 +177,21 @@ nav .upd{width:var(--unit);justify-content:center;padding:0}.pri{min-width:112px
 .find .sum{flex:none;font-size:12px;font-weight:500}
 /* Tixiv's own look: every picture has soft corners. */
 .pic,.w.sel .pic::after,.others button{border-radius:10px}.others{gap:8px}#view{padding-inline:8px}@container(max-width:110px){.pic{border-radius:6px}}
+/* ---- choosing works: a box at the top right of every picture, the heart at the bottom right, what the work is on the left */
+.pg{left:6px;right:auto}.box{position:absolute;top:0;right:0;width:42px;height:42px;display:grid;place-items:center}
+.box i{width:22px;height:22px;display:grid;place-items:center;border:2px solid #fff;border-radius:6px;background:#0004;box-shadow:0 0 3px #0009}.box svg.i{width:16px;height:16px;color:var(--on);stroke-width:3;visibility:hidden}
+.box:hover i{background:#0009}.box[aria-pressed=true] i{background:var(--ac);border-color:var(--ac)}.box[aria-pressed=true] svg.i{visibility:visible}
+/* While choosing, a press anywhere on a picture chooses it, so the heart is out of the way. */
+.picking .hrt,.picking .hrt:not([aria-pressed=true]){display:none}
+@container(max-width:110px){.box{width:28px;height:28px}.box i{width:16px;height:16px;border-radius:4px}.box svg.i{width:12px;height:12px}.pg{left:3px;right:auto}}
+#app{position:relative}#picks{position:absolute;z-index:2;inset:auto 0 0;height:59px;display:flex;align-items:center;justify-content:center;gap:8px;padding:0 12px;background:var(--bg);border-top:1px solid var(--line)}#picks[hidden]{display:none}
+#picks>b{flex:none;width:76px;font-size:13px;font-variant-numeric:tabular-nums}#picks .chip{flex:0 1 var(--unit);min-width:0;padding:0;justify-content:center;white-space:nowrap}
+@media(max-width:430px){#picks{gap:4px;padding:0 6px}#picks>b{width:52px;font-size:11px}#picks .chip{font-size:11px}}
+/* ---- a picture arriving */
+:root{--glitch:#7dbcf5}[data-color=green]{--glitch:#7fd6a2}[data-color=purple]{--glitch:#c0a8ff}[data-color=pink]{--glitch:#ff9dc4}[data-color=orange]{--glitch:#ffb27a}
+img.wait{opacity:0}.others button{position:relative}.px{position:absolute;inset:0;width:100%;height:100%;image-rendering:pixelated;pointer-events:none}
+/* ---- who made it and what they wrote */
+.who{display:flex;align-items:center;gap:12px;max-width:100%;margin-bottom:14px}.who b{font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.who:hover b{color:var(--ac)}
+.face{flex:none;width:44px;height:44px;display:grid;place-items:center;border-radius:50%;overflow:hidden;background:var(--sel);color:var(--ac);font-size:18px;font-weight:700}.face img{width:100%;height:100%;object-fit:cover}
+.cap{margin:10px 0 4px;font-size:14px;line-height:1.75;white-space:pre-wrap;overflow-wrap:anywhere;user-select:text}.cap button{display:inline;padding:0;color:var(--ac);font:inherit;text-align:start;overflow-wrap:anywhere;user-select:text}.cap button:hover{text-decoration:underline}
+#big time{display:block;margin:6px 0;font-size:13px;color:var(--sub)}

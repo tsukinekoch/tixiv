@@ -16,6 +16,7 @@ export const LOOK = {
   theme: ['テーマ', { auto: '自動', light: 'ライト', dark: 'ダーク', black: '黒' }],
   color: ['色', { blue: '青', green: '緑', purple: '紫', pink: '桃', orange: '橙' }],
   zoom: ['表示倍率', { 100: '100%', 90: '90%', 110: '110%', 125: '125%', 150: '150%' }],
+  load: ['画像の表示', { pixel: 'ピクセル', fade: 'フェード', off: '即時' }],
   names: ['作品名・作者', { off: '非表示', on: '表示' }],
   start: ['起動画面', { new: '新着', find: '検索', shelf: '棚', mark: 'ブックマーク' }],
 };
@@ -89,4 +90,13 @@ export function place(list, width, n, meta, cut = -1) {
 export function thumb(u) {
   const m = /\/img\/((?:\d+\/){6}\d+(?:-\w+)?(?:_p\d+)?)_(?:square|custom|master)1200\.jpg/.exec(u);
   return m && u.startsWith('https://i.pximg.net/') ? `https://i.pximg.net/c/540x540_70/img-master/img/${m[1]}_master1200.jpg` : u;
+}
+
+// Where a link in a caption leads. pixiv wraps outside addresses in a page of its own.
+export function goal(href) {
+  try {
+    let u = new URL(href, 'https://www.pixiv.net');
+    if (u.hostname.endsWith('pixiv.net') && u.pathname === '/jump.php') u = new URL(u.searchParams.get('url') || decodeURIComponent(u.search.slice(1)));
+    return u.protocol === 'https:' || u.protocol === 'http:' ? u.href : '';
+  } catch { return ''; }
 }

@@ -1,5 +1,5 @@
 import test from 'node:test'; import assert from 'node:assert/strict';
-import { prepare, pick, defaults, place, thumb, matches, upgrade, TALL, tree, under, path, freeName } from '../ui/core.js';
+import { prepare, pick, defaults, place, thumb, matches, upgrade, TALL, tree, under, path, freeName, goal } from '../ui/core.js';
 const w = (id, o = {}) => prepare({ id, k: 0, t: 't' + id, uid: 1, u: 'a', tags: ['猫'], w: 100, h: 100, n: 1, ai: 1, at: '2026-01-01T00:00:00+09:00', url: '', gone: false, feed: true, bid: null, star: 0, shelf: null, ...o });
 const ids = a => a.map(x => x.id);
 test('tags match across width and case', () => { assert.ok(matches(w(1, { tags: ['ＣＡＴ'] }), { tags: ['cat'] })); assert.ok(!matches(w(1, { tags: ['cats'] }), { tags: ['cat'], just: ['ＣＡＴ'] })); });
@@ -40,4 +40,11 @@ test('thumbnails', () => {
   assert.equal(thumb('https://i.pximg.net/c/250x250_80_a2/img-master/img/2026/05/07/13/11/47/144478544_square1200.jpg'), 'https://i.pximg.net/c/540x540_70/img-master/img/2026/05/07/13/11/47/144478544_master1200.jpg');
   assert.equal(thumb('https://i.pximg.net/c/250x250_80_a2/custom-thumb/img/2026/03/01/07/35/25/141762848-0123456789abcdef0123456789abcdef_p0_custom1200.jpg'), 'https://i.pximg.net/c/540x540_70/img-master/img/2026/03/01/07/35/25/141762848-0123456789abcdef0123456789abcdef_p0_master1200.jpg');
   assert.equal(thumb('https://s.pximg.net/common/x.png'), 'https://s.pximg.net/common/x.png');
+});
+
+test('caption links lead to web addresses only', () => {
+  assert.equal(goal('/jump.php?https%3A%2F%2Fexample.com%2Fa%3Fb%3D1%26c%3D2'), 'https://example.com/a?b=1&c=2');
+  assert.equal(goal('/jump.php?url=https%3A%2F%2Fexample.com%2F'), 'https://example.com/');
+  assert.equal(goal('https://www.pixiv.net/artworks/123'), 'https://www.pixiv.net/artworks/123');
+  for (const x of ['javascript:alert(1)', '/jump.php?javascript%3Aalert(1)', 'file:///c:/x.exe', '/jump.php?%zz']) assert.equal(goal(x), '');
 });

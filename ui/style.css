@@ -110,3 +110,4 @@ nav .upd{margin:4px 12px 0;padding:0 12px;border-radius:6px;background:var(--ac)
 /* One swipeable line on a phone. A mouse could not reach its end, so there it wraps. */
 @media(max-width:760px) and (hover:none){.rule{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}.rule>*{flex:none}}
 @media(max-width:760px){.sw{margin-inline-start:6px}#big .stage{padding:0}#big .nx{background:none}#toast{bottom:72px}}
+.reach{margin-top:24px;color:var(--sub);font-size:13px;text-align:center;font-variant-numeric:tabular-nums}.reach+.more{margin-top:12px}.reach+.none{padding:8px 0 40px}

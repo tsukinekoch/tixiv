@@ -86,6 +86,7 @@ async fn older(app: AppHandle, s: State<'_, Store>, t: State<'_, Turn>) -> Resul
     let mut last = Vec::new();
     for _ in 0..5 {
         page += 1;
+        let _ = app.emit("older", page);
         let (ids, fresh) = feed_page(&app, page).await?;
         // The same page again also means that pixiv goes no further back.
         if ids.is_empty() || ids == last {

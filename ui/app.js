@@ -58,7 +58,8 @@ function head() {
   if (p === 'new') {
     s = `<div class="tabs" role="tablist"><button role="tab" data-e="0" aria-selected="${!v.ex}">すべて</button>${S.ext.map((e, i) => `<button role="tab" data-e="${i + 1}" aria-selected="${v.ex === i + 1}">${esc(e.n)}<b>${fresh(e) || ''}</b></button>`).join('')}<button data-a="newex" aria-label="抽出を追加">${ic('plus')}</button></div>`;
     const e = ext();
-    if (e) s += `<div class="rule">${e.tags.map(t => { const j = isJust(e, t); return `<span class="chip two word"><button data-a="exact" data-t="${esc(t)}" aria-pressed="${j}" aria-label="${esc(t)} 完全一致"><span>${esc(t)}</span><small>${j ? '完全' : '部分'}</small></button><button data-a="untag" data-t="${esc(t)}" aria-label="${esc(t)}を外す">${ic('x')}</button></span>`; }).join('')}<button class="chip" data-a="addtag" aria-label="タグを追加">${ic('plus')}</button>${e.tags.length > 1 ? `<button class="sw" role="switch" aria-checked="${!!e.all}" data-a="all">全部のタグに一致<i></i></button>` : ''}<button class="sw" role="switch" aria-checked="${!!e.s}" data-a="auto">棚に自動で入れる<i></i></button>${e.s && e.tags.length > 1 ? `<button class="chip" data-a="every" aria-label="棚に入れる条件 ${EVERY[+!!e.every]}">${EVERY[+!!e.every]}${ic('down')}</button>` : ''}${e.s ? `<button class="chip" data-a="dest" aria-label="入れ先 ${esc(dirName(dest(e)))}">${ic(dest(e) ? 'dir' : 'shelf')}<span>${esc(dirName(dest(e)))}</span>${ic('down')}</button>` : ''}</div>`;
+    const off = e?.s ? takenOff(e).length : 0;
+    if (e) s += `<div class="rule">${e.tags.map(t => { const j = isJust(e, t); return `<span class="chip two word"><button data-a="exact" data-t="${esc(t)}" aria-pressed="${j}" aria-label="${esc(t)} 完全一致"><span>${esc(t)}</span><small>${j ? '完全' : '部分'}</small></button><button data-a="untag" data-t="${esc(t)}" aria-label="${esc(t)}を外す">${ic('x')}</button></span>`; }).join('')}<button class="chip" data-a="addtag" aria-label="タグを追加">${ic('plus')}</button>${e.tags.length > 1 ? `<button class="sw" role="switch" aria-checked="${!!e.all}" data-a="all">全部のタグに一致<i></i></button>` : ''}<button class="sw" role="switch" aria-checked="${!!e.s}" data-a="auto">棚に自動で入れる<i></i></button>${e.s && e.tags.length > 1 ? `<button class="chip" data-a="every" aria-label="棚に入れる条件 ${EVERY[+!!e.every]}">${EVERY[+!!e.every]}${ic('down')}</button>` : ''}${e.s ? `<button class="chip" data-a="dest" aria-label="入れ先 ${esc(dirName(dest(e)))}">${ic(dest(e) ? 'dir' : 'shelf')}<span>${esc(dirName(dest(e)))}</span>${ic('down')}</button>` : ''}${off ? `<button class="chip" data-a="putback">棚から外した${off}個を入れる</button>` : ''}</div>`;
   }
   if (p === 'shelf' && uid) s = `<div class="rule path"><button data-a="cd" data-f="0" ${v.dir ? '' : 'aria-current="true"'}>棚</button>${path(folders, v.dir).map(f => `${ic('r')}<button data-a="${f.id === v.dir ? 'dirmenu' : 'cd'}" data-f="${f.id}" ${f.id === v.dir ? 'aria-current="true"' : ''}><span>${esc(f.n)}</span>${f.id === v.dir ? ic('down') : ''}</button>`).join('')}<button class="chip" data-a="mkdir">${ic('plus')}フォルダ</button>${(n => n > sel.size ? `<button class="chip" data-a="selall">すべて選ぶ</button>` : '')(listed().length)}${sel.size ? `<span class="sum">${sel.size}個を選択</span><button class="chip" data-a="moveto">${ic('dir')}フォルダに移す</button><button class="chip red" data-a="takeoff">棚から外す</button><button class="chip" data-a="unsel">選択を解除</button>` : folders.some(f => f.up === v.dir) ? `<button class="sw" role="switch" aria-checked="${!!S.deep}" data-a="deep">中のフォルダの作品も表示<i></i></button>` : ''}</div>`;
   if (p === 'find' && S.past.length) s = `<div class="rule">${S.past.map(t => `<span class="chip two" ${res?.word === t ? 'aria-current="true"' : ''}><button data-a="again" data-t="${esc(t)}">${esc(t)}</button><button data-a="forget" data-t="${esc(t)}" aria-label="${esc(t)}を消す">${ic('x')}</button></span>`).join('')}${res ? `<span class="sum">${res.total.toLocaleString()}個</span>` : ''}</div>`;
@@ -87,7 +88,15 @@ function body() {
   lay();
 }
 const listed = () => pick(v.page === 'find' ? (res?.ids || []).map(i => byId.get(i)).filter(Boolean) : works, S, { ...v, ext: v.page === 'new' ? ext() : null, dirs: S.deep || v.q ? v.dir && under(folders, v.dir) : new Set([v.dir]) });
-const more = () => v.page === 'find' && res && !res.end ? `<button class="more tool" data-a="next60">続きを読む</button>` : v.page === 'new' && hunt ? `<button class="more tool" data-a="halt">止める（${found() - hunt.from}作品を確認）</button>` : v.page === 'new' && ended && uid ? '<p class="none">これより前の新着はない</p>' : v.page === 'new' && !ended ? `<button class="more tool ${busy ? 'spin' : ''}" data-a="older">${busy === 'older' ? '読み込み中' : '前の新着を読む'}</button>` : '';
+const ask = () => v.page === 'find' && res && !res.end ? `<button class="more tool" data-a="next60">続きを読む</button>` : v.page === 'new' && hunt ? `<button class="more tool" data-a="halt">止める（${found() - hunt.from}作品を確認）</button>` : v.page === 'new' && ended && uid ? '<p class="none">これより前の新着はない</p>' : v.page === 'new' && !ended ? `<button class="more tool ${busy ? 'spin' : ''}" data-a="older">${busy === 'older' ? '読み込み中' : '前の新着を読む'}</button>` : '';
+// How many works of the feed are here, how many of them the tab takes, and how far back they go.
+let depth = 0;
+function reach() {
+  const l = works.filter(w => w.feed); if (!l.length) return '';
+  const old = l.reduce((a, w) => w.d && w.d < a ? w.d : a, Infinity), e = ext(), no = blocker(S), on = e && matcher(e);
+  return `新着${l.length.toLocaleString()}個を読み込み済み${e ? `（一致${l.filter(w => !w.gone && !no(w) && on(w)).length.toLocaleString()}個）` : ''}` + (old < Infinity ? `、${new Date(old).toLocaleDateString('ja-JP', { dateStyle: 'medium' })}まで` : '') + (busy === 'older' && depth ? `、${depth}ページ目` : '');
+}
+const more = () => `<div class="foot">${v.page === 'new' && uid ? `<p class="reach">${reach()}</p>` : ''}${ask()}</div>`;
 // Works added at the end leave the cards above untouched. Anything else is drawn afresh.
 function grow() {
   const g = $('.grid'), next = listed();
@@ -95,7 +104,7 @@ function grow() {
   list = next; head(); spots = place(list, g.clientWidth, S.n, 50 + 16, cutAt()); g.style.height = spots.height + 'px'; paint();
   foot();
 }
-function foot() { $('#view>:is([data-a=older],[data-a=next60],[data-a=halt])')?.remove(); $('#view').insertAdjacentHTML('beforeend', more()); }
+function foot() { $('#view>.foot')?.remove(); $('#view').insertAdjacentHTML('beforeend', more()); }
 const cutAt = () => v.page === 'new' ? list.findIndex(w => w.id <= seenTo) : -1;
 // Positions are worked out for everything; only the cards near the screen exist.
 function lay() {
@@ -169,10 +178,12 @@ async function put(ids, to) {
   const set = async (l, f) => { if (l.length) await invoke('shelve', { ids: l, byHand: true, folder: f }); for (const i of l) Object.assign(byId.get(i), { shelf: 0, dir: f }); };
   await set(was.map(x => x[0]), to); sel.clear(); draw();
   toast(`${was.length > 1 ? was.length + '個を' : ''}「${dirName(to)}」に${was.every(x => x[1] === 0) ? '移した' : '入れた'}`, async () => {
-    try { for (const f of new Set(was.map(x => x[2]))) await set(was.filter(x => x[1] === 0 && x[2] === f).map(x => x[0]), folders.some(x => x.id === f) ? f : 0); await off(was.filter(x => x[1] !== 0).map(x => x[0])); } catch (e) { fail(e); } draw();
+    try { for (const f of new Set(was.map(x => x[2]))) await set(was.filter(x => x[1] === 0 && x[2] === f).map(x => x[0]), folders.some(x => x.id === f) ? f : 0); await off(was.filter(x => x[1] === 1).map(x => x[0])); await clear(was.filter(x => x[1] == null).map(x => x[0])); } catch (e) { fail(e); } draw();
   });
 }
 async function off(ids) { if (ids.length) await invoke('unshelve', { ids }); for (const i of ids) byId.get(i).shelf = 1; }
+// Undoing an addition of a work that was never on the shelf leaves no trace, so a tab can still add it later.
+async function clear(ids) { if (ids.length) await invoke('undo_shelve', { ids }); for (const i of ids) Object.assign(byId.get(i), { shelf: null, dir: 0 }); }
 async function takeOff(ids) {
   await off(ids); sel.clear(); draw();
   toast(`${ids.length}個を棚から外した`, async () => {
@@ -318,7 +329,7 @@ async function change(text, fn) {
     const put = await shelve(); if (put.length) draw();
     toast(put.length ? `${text}（棚に${put.length}個）` : text, async () => {
       S = old; v.ex = ex; save();
-      try { if (put.length) await invoke('undo_shelve', { ids: put }); for (const i of put) Object.assign(byId.get(i), { shelf: null, dir: 0 }); } catch (e) { fail(e); } draw();
+      try { await clear(put); } catch (e) { fail(e); } draw();
     });
   } catch (e) { fail(e); }
 }
@@ -337,6 +348,8 @@ function makeExt(t) {
 // Fills the shelf from the switched-on tabs. This never touches pixiv.
 const EVERY = ['どれか1つに一致', '全部に一致'];
 const waiting = () => { const no = blocker(S); return works.filter(w => w.feed && !w.gone && w.shelf == null && !no(w)); };
+// Works that a tab would add, had the owner not taken them off. Only a press brings them back.
+const takenOff = e => { const no = blocker(S), on = matcher(e, e.every); return works.filter(w => w.feed && !w.gone && w.shelf === 1 && !no(w) && on(w)); };
 async function shelve() {
   const on = S.ext.filter(e => e.s).map(e => [dest(e), matcher(e, e.every)]), by = new Map();
   // The first tab that takes a work decides its folder.
@@ -365,7 +378,7 @@ async function mark({ id }) {
 async function run(name, fn) {
   if (busy) return; busy = name; const redraw = name === 'older' ? grow : draw; redraw();
   let ok = true; try { await fn(); } catch (e) { ok = false; fail(e); }
-  busy = ''; note = '';
+  busy = ''; note = ''; depth = 0;
   await reload(); await shelve(); redraw(); if (name !== 'older') onward(); return ok;
 }
 // Reaching the end reads further back. When that keeps bringing nothing for the tab on screen, or fails, it stops and leaves the button.
@@ -397,6 +410,7 @@ async function start() {
   if (uid) { await sync(); await syncMarks(); }
 }
 listen('marks', e => { note = `ブックマーク ${e.payload.done}/${e.payload.total}`; nav(); });
+listen('older', e => { depth = e.payload; const p = $('#view .reach'); if (p) p.textContent = reach(); });
 listen('update', e => { if (got !== e.payload) { got = e.payload; nav(); } });
 listen('signin', async e => { if (e.payload === 'ok') { await reload(); draw(); await sync(); await syncMarks(); } else if (e.payload !== 'closed') toast(say(e.payload)); });
 
@@ -431,6 +445,7 @@ document.addEventListener('click', e => {
     exact() { const j = isJust(ex, d.t); change(`「${d.t}」を${j ? '部分' : '完全'}一致に変更`, () => { ex.just = j ? ex.just.filter(t => norm(t) !== norm(d.t)) : [...(ex.just || []), d.t]; }); $('#view').scrollTop = 0; paint(); },
     every() { askEvery(ex, x, y, every => { if (every !== !!ex.every) change(`${EVERY[+every]}する作品を棚に入れる`, () => { ex.every = every; }); }); },
     auto() { if (ex.s) { ex.s = false; save(); head(); return; } const on = every => pickDir(x, y, to => change(`「${ex.n}」を棚に自動で入れる`, () => Object.assign(ex, { s: true, to, every }))); ex.tags.length > 1 ? askEvery(ex, x, y, on) : on(false); },
+    putback() { put(takenOff(ex).map(w => w.id), dest(ex)).catch(fail); },
     dest() { pickDir(x, y, to => { ex.to = to; save(); head(); }); },
     cd() { cd(+d.f); }, dirmenu() { dirMenu(+d.f, x, y); }, mkdir() { askName(x, y, '', n => mkdir(v.dir, n).then(draw, fail)); }, deep() { S.deep = !S.deep; save(); go(); },
     selall() { all(); }, takeoff() { takeOff([...sel]).catch(fail); },
@@ -453,7 +468,7 @@ document.addEventListener('contextmenu', e => {
   if (sel.has(w.id) && !cur) { const ids = [...sel]; return menu(mi('m', `${ids.length}個をフォルダに移す`) + mi('off', `${ids.length}個を棚から外す`), e.clientX, e.clientY, i => i === 'm' ? move(ids, e.clientX, e.clientY) : takeOff(ids).catch(fail)); }
   menu(mi('web', 'pixivで開く') + (w.shelf === 0 ? mi('off', '棚から外す') : mi('on', '棚に入れる')) + mi('move', w.shelf === 0 ? 'フォルダに移す' : 'フォルダに入れる') + (v.page === 'shelf' && !cur ? mi('pick', '選択') : '') + '<hr>' + mi('u', 'ユーザーをブロック', 'red') + '<h3>タグをブロック</h3>' + w.tags.map(t => mi('t' + t, t, 'red')).join(''), e.clientX, e.clientY, i => {
     const set = (on) => { w.shelf = on ? 0 : 1; on ? invoke('shelve', { ids: [w.id], byHand: true }) : invoke('unshelve', { ids: [w.id] }); draw(); };
-    if (i === 'web') invoke('open_web', { id: w.id }).catch(fail); else if (i === 'move') move([w.id], e.clientX, e.clientY); else if (i === 'pick') choose(w); else if (i === 'on') { set(true); toast('棚に入れた', () => set(false)); } else if (i === 'off') { set(false); toast('棚から外した', () => set(true)); }
+    if (i === 'web') invoke('open_web', { id: w.id }).catch(fail); else if (i === 'move') move([w.id], e.clientX, e.clientY); else if (i === 'pick') choose(w); else if (i === 'on') { const had = w.shelf; set(true); toast('棚に入れた', () => had == null ? clear([w.id]).then(draw, fail) : set(false)); } else if (i === 'off') { set(false); toast('棚から外した', () => set(true)); }
     else if (i === 'u') block('user', { id: w.uid, n: w.u }); else block('tag', i.slice(1));
   });
 });

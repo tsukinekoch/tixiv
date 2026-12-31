@@ -15,7 +15,7 @@ A personal pixiv viewer for one person's Windows PC. Tauri 2 + Rust, plain JS wi
 - No bulk download until the owner has decided its scope.
 - The pixiv window gets no permission to call into the app (`capabilities/main.json` lists only `main`).
 - The app identifier `dev.tsukineko.pixiv-client` names the data folder. It keeps the old name on purpose. Changing it loses the sign-in and the ledger.
-- Updating: the check at start is automatic and quiet, the swap needs a press. `release.yml` must keep publishing `Tixiv.exe` together with `Tixiv.exe.sha256`.
+- Updating: the check (at start, every 20 minutes, on coming back to the window) is automatic and quiet, the swap needs a press. `release.yml` must keep publishing `Tixiv.exe` together with `Tixiv.exe.sha256`.
 - Folder ids are random and `changed` notes every row's last change, for a later sync between devices. Versions before 0.3 can open the same ledger: add tables, do not reshape old ones.
 - Never commit cookies, tokens, `ledger.db` or real works. Test data is invented.
 

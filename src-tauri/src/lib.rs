@@ -28,13 +28,39 @@ fn now() -> u64 {
 #[tauri::command]
 async fn load(s: State<'_, Store>) -> Result<Value, String> {
     Ok(json!({ "works": s.dump().map_err(|e| e.to_string())?, "folders": s.folders().map_err(|e| e.to_string())?, "settings": s.get("settings").and_then(|v| serde_json::from_str::<Value>(&v).ok()),
-        "uid": s.get("uid"), "newest": s.newest(), "end": s.get("feed_end").is_some() }))
+        "uid": s.get("uid"), "newest": s.newest(), "end": s.get("feed_end").is_some(), "version": env!("CARGO_PKG_VERSION") }))
 }
 
 #[tauri::command]
 fn save(s: State<Store>, settings: Value) {
     s.set("settings", &settings.to_string());
 }
+
+/// The window's own frame follows the theme, and the zoom covers everything in it.
+#[cfg(desktop)]
+fn dress(w: &tauri::WebviewWindow, theme: &str, zoom: f64) -> tauri::Result<()> {
+    w.set_theme(frame(theme))?;
+    w.set_zoom(zoom.clamp(50.0, 200.0) / 100.0)
+}
+
+#[cfg(desktop)]
+fn frame(theme: &str) -> Option<tauri::Theme> {
+    match theme {
+        "light" => Some(tauri::Theme::Light),
+        "dark" | "black" => Some(tauri::Theme::Dark),
+        _ => None,
+    }
+}
+
+#[cfg(desktop)]
+#[tauri::command]
+fn look(window: tauri::WebviewWindow, theme: String, zoom: f64) -> Result<(), String> {
+    dress(&window, &theme, zoom).map_err(|e| e.to_string())
+}
+
+#[cfg(mobile)]
+#[tauri::command]
+fn look() {}
 
 #[tauri::command]
 async fn sign_in(app: AppHandle, p: State<'_, Pipe>) -> Result<(), String> {
@@ -245,7 +271,9 @@ async fn open_web(app: AppHandle, id: i64) -> Result<(), String> {
 #[tauri::command]
 async fn newer() -> Option<String> {
     tauri::async_runtime::spawn_blocking(|| {
-        update::clean();
+        // Only once: later checks must not touch files that an update is writing.
+        static ONCE: std::sync::Once = std::sync::Once::new();
+        ONCE.call_once(update::clean);
         update::newer()
     }).await.ok().flatten()
 }
@@ -292,7 +320,7 @@ pub fn run() {
                 })
             });
         })
-        .invoke_handler(tauri::generate_handler![load, save, sign_in, sync_feed, older, sync_marks, mark, star, shelve, unshelve, undo_shelve, folder, drop_folder, pages, search, ugoira, open_web, newer, update])
+        .invoke_handler(tauri::generate_handler![load, save, look, sign_in, sync_feed, older, sync_marks, mark, star, shelve, unshelve, undo_shelve, folder, drop_folder, pages, search, ugoira, open_web, newer, update])
         .setup(|app| {
             let dir = app.path().app_local_data_dir()?;
             std::fs::create_dir_all(&dir)?;
@@ -304,7 +332,13 @@ pub fn run() {
             #[cfg(mobile)]
             w.build()?;
             #[cfg(desktop)]
+            let theme = app.state::<Store>().get("settings").and_then(|v| serde_json::from_str::<Value>(&v).ok()).and_then(|v| v["look"]["theme"].as_str().map(String::from)).unwrap_or_default();
+            // A dark choice starts dark, without a white flash before the page is there.
+            #[cfg(desktop)]
+            let w = if frame(&theme) == Some(tauri::Theme::Dark) { w.background_color(tauri::window::Color(32, 34, 37, 255)) } else { w };
+            #[cfg(desktop)]
             w.title("Tixiv")
+                .theme(frame(&theme))
                 .inner_size(1280.0, 820.0)
                 .min_inner_size(520.0, 420.0)
                 // Lets the page receive its own drags on Windows.

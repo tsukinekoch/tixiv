@@ -10,7 +10,16 @@ export function prepare(w) {
   w.find = norm([w.t, w.u, ...w.tags].join('\n'));
   return w;
 }
-export const defaults = () => ({ past: [], target: 's_tag', old: false, mode: 'all', ext: [], users: [], tags: [], n: 0, sort: 'add', desc: true });
+export const defaults = () => ({ past: [], target: 's_tag', old: false, mode: 'all', ext: [], users: [], tags: [], n: 0, sort: 'add', desc: true, look: {} });
+// How the app itself looks and starts. The first choice of each is what applies until the owner picks another.
+export const LOOK = {
+  theme: ['テーマ', { auto: 'Windowsに合わせる', light: 'ライト', dark: 'ダーク', black: '黒' }],
+  color: ['色', { blue: '青', green: '緑', purple: '紫', pink: '桃', orange: '橙' }],
+  zoom: ['表示の大きさ', { 100: '100%', 90: '90%', 110: '110%', 125: '125%', 150: '150%' }],
+  names: ['一覧の作品名と作者', { on: '表示', off: '非表示' }],
+  start: ['起動時の画面', { new: '新着', find: '検索', shelf: '棚', mark: 'ブックマーク' }],
+};
+export const look = (s, k) => (s.look?.[k] in LOOK[k][1] ? s.look[k] : k === 'zoom' ? '100' : Object.keys(LOOK[k][1])[0]);
 // A tab shows works with any of its words, or only those with every one when `all` is on. What it puts on the shelf goes by `every` instead.
 // A word is found anywhere inside a tag, unless it is listed in `just`. Blocks are always exact, so they never hide too much.
 export const isJust = (e, t) => (e.just || []).some(x => norm(x) === norm(t));

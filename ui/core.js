@@ -76,7 +76,8 @@ export function place(list, width, n, meta, cut = -1) {
   return { at, line, height: Math.max(0, ...col), k };
 }
 // The list only names a small square. This is the uncropped picture of the same work.
+// Some works carry a long code after their number.
 export function thumb(u) {
-  const m = /\/img\/((?:\d+\/){6}\d+(?:_p\d+)?)_(?:square|custom|master)1200\.jpg/.exec(u);
+  const m = /\/img\/((?:\d+\/){6}\d+(?:-\w+)?(?:_p\d+)?)_(?:square|custom|master)1200\.jpg/.exec(u);
   return m && u.startsWith('https://i.pximg.net/') ? `https://i.pximg.net/c/540x540_70/img-master/img/${m[1]}_master1200.jpg` : u;
 }

@@ -39,5 +39,6 @@ test('columns share one width, nothing overlaps, long strips are capped', () => 
 test('thumbnails', () => {
   assert.equal(thumb('https://i.pximg.net/c/250x250_80_a2/custom-thumb/img/2021/03/03/06/29/53/88179809_p0_custom1200.jpg'), 'https://i.pximg.net/c/540x540_70/img-master/img/2021/03/03/06/29/53/88179809_p0_master1200.jpg');
   assert.equal(thumb('https://i.pximg.net/c/250x250_80_a2/img-master/img/2026/05/07/13/11/47/144478544_square1200.jpg'), 'https://i.pximg.net/c/540x540_70/img-master/img/2026/05/07/13/11/47/144478544_master1200.jpg');
+  assert.equal(thumb('https://i.pximg.net/c/250x250_80_a2/custom-thumb/img/2026/03/01/07/35/25/141762848-0123456789abcdef0123456789abcdef_p0_custom1200.jpg'), 'https://i.pximg.net/c/540x540_70/img-master/img/2026/03/01/07/35/25/141762848-0123456789abcdef0123456789abcdef_p0_master1200.jpg');
   assert.equal(thumb('https://s.pximg.net/common/x.png'), 'https://s.pximg.net/common/x.png');
 });

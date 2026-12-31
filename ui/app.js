@@ -38,7 +38,7 @@ const allUsers = () => { const m = new Map(); for (const w of works) if (w.uid &
 const stars = n => `<div class="stars">${[1, 2, 3, 4, 5].map(i => `<button data-a="star" data-n="${i}" class="${i <= n ? 'on' : ''}" aria-label="評価${i}">${ic('star')}</button>`).join('')}</div>`;
 const src = u => esc(convertFileSrc(u, 'pximg'));
 const pic = w => w.gone && !w.url ? '<span class="lost">見られない作品</span>' : `<img src="${src(thumb(w.url))}" data-alt="${src(w.url)}" alt="" draggable="false">`;
-const card = w => `<div class="shot"><button class="pic" data-a="open" aria-label="${esc(w.t || '作品')}を開く">${pic(w)}</button>${w.k === 2 ? '<span class="pg">うごイラ</span>' : w.n > 1 ? `<span class="pg">${w.n}枚</span>` : ''}<button class="hrt" data-a="mark" aria-pressed="${w.bid != null}" aria-label="ブックマーク">${ic('heart')}</button><div class="over">${w.tags.map(t => `<button data-a="tag" data-t="${esc(t)}">${esc(t)}</button>`).join('')}</div></div><h2>${esc(w.t)}</h2><button class="by" data-a="user">${esc(w.u)}</button>${v.page === 'mark' ? stars(w.star) : ''}`;
+const card = w => `<div class="shot"><button class="pic" data-a="open" aria-label="${esc(w.t || '作品')}を開く">${pic(w)}</button>${w.k === 2 ? '<span class="pg">うごイラ</span>' : w.n > 1 ? `<span class="pg">${w.n}枚</span>` : ''}<button class="hrt" data-a="mark" aria-pressed="${w.bid != null}" aria-label="ブックマーク">${ic('heart')}</button></div><h2>${esc(w.t)}</h2><button class="by" data-a="user">${esc(w.u)}</button>${v.page === 'mark' ? stars(w.star) : ''}`;
 
 const NAV = [['new', '新着', 'new'], ['find', '検索', 'world'], ['shelf', '棚', 'shelf'], ['mark', 'ブックマーク', 'heart'], ['block', 'ブロック', 'block']];
 function nav() {
@@ -489,8 +489,8 @@ document.addEventListener('keydown', e => {
   if (e.key === 'Delete' && v.page === 'shelf' && !cur && sel.size && $('#menu').hidden && !e.target.closest('input')) { takeOff([...sel]).catch(fail); return; }
   if (cur && $('#menu').hidden && !e.target.closest('input')) { if (e.key === 'ArrowRight') step(1); if (e.key === 'ArrowLeft') step(-1); if (e.key === ' ' && toggle && !e.target.closest('button')) { e.preventDefault(); toggle(); } }
 });
-// A picture without the larger size falls back to the small one the list named.
-document.addEventListener('error', e => { const i = e.target; if (i.tagName === 'IMG' && i.dataset.alt && i.src !== i.dataset.alt) { i.src = i.dataset.alt; delete i.dataset.alt; } }, true);
+// A picture without the larger size falls back to the small one the list named. That one is already a cut square, so it is shown whole.
+document.addEventListener('error', e => { const i = e.target; if (i.tagName === 'IMG' && i.dataset.alt && i.src !== i.dataset.alt) { i.src = i.dataset.alt; delete i.dataset.alt; i.classList.add('whole'); } }, true);
 // Reaching the end of the results asks for the next page. A failure leaves the button to press instead.
 $('#view').addEventListener('scroll', () => { paint(); const t = $('#view'); if (v.page === 'find' && !seeking && !cur && t.scrollTop > 0 && t.scrollTop + t.clientHeight > t.scrollHeight - 300 && !res?.stuck) nextPage(); onward(); }, { passive: true });
 let wide = 0; new ResizeObserver(() => { const w = $('#view').clientWidth; if (w !== wide) { wide = w; lay(); } }).observe($('#view'));

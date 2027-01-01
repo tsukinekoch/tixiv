@@ -15,7 +15,7 @@ const P = {
 const ic = n => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${P[n]}</svg>`;
 const SAY = {
   login: 'ログインが必要', busy: 'pixivの制限中・10分後に再開', net: 'pixivに接続できない', refused: 'pixivに拒否された', gone: '作品なし', changed: 'pixivの仕様変更で読めない',
-  place: '更新失敗・保存先に書き込めない', broken: '更新失敗・ファイル破損', start: '更新失敗・新しい版が起動しない',
+  place: '更新失敗・保存先に書き込めない', swap: '更新失敗・Tixiv.exeを差し替えられない', moved: '更新失敗・Tixiv.exeが元の場所にない', broken: '更新失敗・ファイル破損', start: '更新失敗・新しい版が起動しない',
 };
 const say = e => SAY[e] || `エラー（${e}）`;
 let settled = false, S = defaults(), works = [], byId = new Map(), uid = null, seenTo = 0, ended = false, busy = '', note = '', newer = null, got = null;

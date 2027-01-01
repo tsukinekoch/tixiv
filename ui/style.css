@@ -124,7 +124,7 @@ nav button:not(.upd){position:relative;flex:0 1 150px;flex-direction:column;just
 nav button[aria-current=page]{background:none;color:var(--ac)}nav button[aria-current=page] svg{fill:color-mix(in srgb,var(--ac) 22%,transparent)}
 nav button b{position:absolute;top:5px;left:calc(50% + 13px);margin:0;font-size:11px;color:var(--ac)}
 nav small{position:absolute;bottom:100%;left:0;margin:0;padding:3px 14px;background:var(--pop);border-start-end-radius:6px;display:block}nav small:empty{display:none}
-nav .upd{align-self:center;height:36px;margin:0 12px;border-radius:18px;flex:none;font-size:13px}
+nav .upd{flex-direction:row;gap:8px;align-self:center;height:36px;margin:0 12px;border-radius:18px;flex:none;font-size:13px}
 .bar{padding:10px 16px 8px}.bar h1{font-size:19px}.tabs{padding:0 8px}.rule{padding:8px 16px 0}#view{padding:8px 4px 24px}
 .side{display:flex}.side button{width:38px;height:36px;display:grid;place-items:center;border-radius:18px}.side button:hover{background:var(--side)}.side [aria-current]{color:var(--ac)}
 .find{background:var(--side);border-color:transparent;border-radius:18px;padding:0 14px}.tool,.chip{border-radius:18px;border-color:transparent;background:var(--side)}.word button:first-child{border-radius:18px 0 0 18px}.two[aria-current],.chip[aria-pressed=true],.word:has([aria-pressed=true]){background:var(--sel)}.pri{border-radius:18px}

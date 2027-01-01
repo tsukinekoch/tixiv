@@ -51,15 +51,39 @@ fn beside(exe: &Path, what: &str) -> PathBuf {
     exe.with_file_name(format!("{}.{what}.exe", exe.file_stem().unwrap_or_default().to_string_lossy()))
 }
 
+/// Windows refuses for a moment to move a file that a virus scan has open, so a refusal is asked again for a few seconds.
+fn patiently(mut f: impl FnMut() -> std::io::Result<()>) -> std::io::Result<()> {
+    let end = Instant::now() + Duration::from_secs(if cfg!(test) { 1 } else { 8 });
+    loop {
+        match f() {
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound && Instant::now() < end => std::thread::sleep(Duration::from_millis(200)),
+            r => return r,
+        }
+    }
+}
+
+const ASIDE: [&str; 4] = ["old", "old2", "old3", "old4"];
+
+/// A name for the exe to step aside to. One left from before may still be running and cannot be removed, so there are several.
+fn aside(exe: &Path) -> Option<PathBuf> {
+    ASIDE.iter().map(|w| beside(exe, w)).find(|p| {
+        let _ = fs::remove_file(p);
+        fs::symlink_metadata(p).is_err()
+    })
+}
+
 /// Downloads, checks and swaps. The running exe can be renamed but not overwritten, so it steps aside as "….old.exe".
 pub fn install(version: &str, tell: impl Fn(u64, u64)) -> Result<(), &'static str> {
     if parts(version).is_none() {
         return Err("net");
     }
     let exe = std::env::current_exe().map_err(|_| "place")?;
+    if !exe.exists() {
+        return Err("moved");
+    }
     let new = beside(&exe, "new");
     // Learn that the folder is read-only before downloading.
-    fs::write(&new, b"").map_err(|_| "place")?;
+    patiently(|| fs::write(&new, b"")).map_err(|_| "place")?;
     let r = fetch(version, &new, tell).and_then(|_| can_start(&new)).and_then(|_| swap(&exe, &new));
     if r.is_err() {
         let _ = fs::remove_file(&new);
@@ -84,7 +108,7 @@ fn fetch(version: &str, new: &Path, tell: impl Fn(u64, u64)) -> Result<(), &'sta
     if got != want {
         return Err("broken");
     }
-    fs::write(new, &b).map_err(|_| "place")?;
+    patiently(|| fs::write(new, &b)).map_err(|_| "place")?;
     #[cfg(unix)]
     fs::set_permissions(new, std::os::unix::fs::PermissionsExt::from_mode(0o755)).map_err(|_| "place")?;
     Ok(())
@@ -105,13 +129,12 @@ fn can_start(new: &Path) -> Result<(), &'static str> {
 }
 
 fn swap(exe: &Path, new: &Path) -> Result<(), &'static str> {
-    let old = beside(exe, "old");
-    let _ = fs::remove_file(&old);
-    fs::rename(exe, &old).map_err(|_| "place")?;
-    if fs::rename(new, exe).is_err() || Command::new(exe).arg(AFTER).spawn().is_err() {
+    let old = aside(exe).ok_or("swap")?;
+    patiently(|| fs::rename(exe, &old)).map_err(|_| "swap")?;
+    if patiently(|| fs::rename(new, exe)).is_err() || Command::new(exe).arg(AFTER).arg(&old).spawn().is_err() {
         let _ = fs::remove_file(exe);
-        fs::rename(&old, exe).map_err(|_| "place")?;
-        return Err("place");
+        let _ = patiently(|| fs::rename(&old, exe));
+        return Err("swap");
     }
     Ok(())
 }
@@ -122,7 +145,8 @@ pub fn arguments() {
         Some(TRY) => std::process::exit(CAN_START),
         Some(AFTER) => {
             let Ok(exe) = std::env::current_exe() else { return };
-            let old = beside(&exe, "old");
+            // Versions before 0.5.1 do not say which name they took.
+            let old = std::env::args_os().nth(2).map_or_else(|| beside(&exe, "old"), PathBuf::from);
             // A running exe refuses to be opened for writing.
             for _ in 0..100 {
                 if !old.exists() || fs::OpenOptions::new().append(true).open(&old).is_ok() {
@@ -138,8 +162,9 @@ pub fn arguments() {
 /// Once the screen of this version has come up, the one before is no longer needed.
 pub fn clean() {
     if let Ok(exe) = std::env::current_exe() {
-        let _ = fs::remove_file(beside(&exe, "old"));
-        let _ = fs::remove_file(beside(&exe, "new"));
+        for w in ASIDE.iter().chain(&["new"]) {
+            let _ = fs::remove_file(beside(&exe, w));
+        }
     }
 }
 
@@ -152,6 +177,26 @@ mod tests {
         for v in ["1.0", "1.0.0-beta", "../../x", ""] {
             assert!(parts(v).is_none(), "{v}");
         }
+    }
+    #[test]
+    fn a_name_that_cannot_be_freed_is_passed_over() {
+        let d = std::env::temp_dir().join(format!("tixiv-aside-{}", std::process::id()));
+        // A folder stands in for a file that refuses to be removed.
+        fs::create_dir_all(d.join("Tixiv.old.exe")).unwrap();
+        fs::write(d.join("Tixiv.old2.exe"), "left over").unwrap();
+        assert_eq!(aside(&d.join("Tixiv.exe")), Some(d.join("Tixiv.old2.exe")));
+        fs::remove_dir_all(&d).unwrap();
+    }
+    #[test]
+    fn a_refusal_is_asked_again_but_a_missing_file_is_not() {
+        let no = || std::io::Error::from(std::io::ErrorKind::PermissionDenied);
+        let mut n = 0;
+        assert!(patiently(|| { n += 1; if n < 3 { Err(no()) } else { Ok(()) } }).is_ok());
+        assert_eq!(n, 3);
+        n = 0;
+        assert!(patiently(|| { n += 1; Err(std::io::ErrorKind::NotFound.into()) }).is_err());
+        assert_eq!(n, 1);
+        assert!(patiently(|| Err(no())).is_err());
     }
     #[test]
     fn a_failed_swap_puts_the_old_one_back() {

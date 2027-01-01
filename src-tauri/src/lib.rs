@@ -273,6 +273,40 @@ async fn search(app: AppHandle, s: State<'_, Store>, p: State<'_, Pipe>, word: S
     Ok(json!({ "works": s.some(&ids).map_err(|e| e.to_string())?, "ids": ids, "total": b["illustManga"]["total"].as_i64().unwrap_or(0) }))
 }
 
+/// Users by name. Only pixiv's page for phones offers this as data; it gives ten at a time.
+#[tauri::command]
+async fn people(app: AppHandle, p: State<'_, Pipe>, word: String, page: u32) -> Result<Value, String> {
+    let w = percent_encoding::utf8_percent_encode(&word, percent_encoding::NON_ALPHANUMERIC);
+    let b = p.get(&app, &format!("/touch/ajax/search/users?nick={w}&s_mode=s_usr&p={page}&lang=ja"), GAP).await?;
+    Ok(b["users"].as_array().ok_or("changed")?.iter()
+        .filter_map(|u| Some(json!({ "id": store::id(&u["user_id"])?, "n": u["user_name"].as_str()?, "face": u["profile_img"]["main"].as_str() }))).collect())
+}
+
+/// Every illustration and manga of one artist, newest first, as numbers only.
+#[tauri::command]
+async fn works_of(app: AppHandle, p: State<'_, Pipe>, uid: i64) -> Result<Vec<i64>, String> {
+    let b = p.get(&app, &format!("/ajax/user/{uid}/profile/all?lang=ja"), GAP).await?;
+    if b.get("illusts").is_none() {
+        return Err("changed".into());
+    }
+    // An artist without any has an empty list there instead of a map.
+    let mut ids: Vec<i64> = ["illusts", "manga"].iter().filter_map(|k| b[*k].as_object()).flat_map(|m| m.keys().filter_map(|k| k.parse().ok())).collect();
+    ids.sort_unstable_by(|a, b| b.cmp(a));
+    ids.dedup();
+    Ok(ids)
+}
+
+/// A page of them in full.
+#[tauri::command]
+async fn artist(app: AppHandle, s: State<'_, Store>, p: State<'_, Pipe>, uid: i64, ids: Vec<i64>) -> Result<Value, String> {
+    let q: String = ids.iter().take(48).map(|i| format!("ids%5B%5D={i}&")).collect();
+    let b = p.get(&app, &format!("/ajax/user/{uid}/profile/illusts?{q}work_category=illustManga&is_first_page=0&lang=ja"), GAP).await?;
+    let list: Vec<Value> = b["works"].as_object().ok_or("changed")?.values().cloned().collect();
+    let (mut ids, _) = s.put(&list, store::From::Search).map_err(|e| e.to_string())?;
+    ids.sort_unstable_by(|a, b| b.cmp(a));
+    Ok(json!({ "works": s.some(&ids).map_err(|e| e.to_string())?, "ids": ids }))
+}
+
 /// Frames of an animated work. Its archive is on disk before this returns, so frames come up at once.
 #[tauri::command]
 async fn ugoira(app: AppHandle, p: State<'_, Pipe>, pics: State<'_, Arc<img::Pictures>>, id: i64) -> Result<Value, String> {
@@ -344,7 +378,7 @@ pub fn run() {
                 })
             });
         })
-        .invoke_handler(tauri::generate_handler![load, save, look, sign_in, sync_feed, older, sync_marks, mark, star, shelve, unshelve, undo_shelve, folder, drop_folder, pages, search, ugoira, about, face, open_web, open_link, newer, update])
+        .invoke_handler(tauri::generate_handler![load, save, look, sign_in, sync_feed, older, sync_marks, mark, star, shelve, unshelve, undo_shelve, folder, drop_folder, pages, search, ugoira, people, works_of, artist, about, face, open_web, open_link, newer, update])
         .setup(|app| {
             let dir = app.path().app_local_data_dir()?;
             std::fs::create_dir_all(&dir)?;

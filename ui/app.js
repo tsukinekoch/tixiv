@@ -19,7 +19,7 @@ const SAY = {
 };
 const say = e => SAY[e] || `エラー（${e}）`;
 let settled = false, S = defaults(), works = [], byId = new Map(), uid = null, seenTo = 0, ended = false, busy = '', note = '', newer = null, got = null;
-let seeking = false, res = null;   // the search on screen: { word, ids, total, page, end }
+let seeking = false, res = null;   // the search on screen: { word, ids, total, page, end }, with `people` for users or `who` and `all` for one artist
 let folders = [], sel = new Set(), anchor = null, drag = null;   // the shelf, and the works chosen in any list
 const touch = matchMedia('(hover:none)').matches;   // a phone: no pointer to hover or drag with
 const v = { dir: 0, page: 'new', ex: 0, q: '', tag: null };
@@ -52,7 +52,7 @@ function nav() {
 const across = () => `<label class="num">横<input type="range" id="num" min="0" max="10" value="${S.n}" aria-valuetext="${S.n || '自動'}"><output>${S.n || '自動'}</output></label>`;
 function head() {
   const p = v.page, f = document.activeElement, typed = f?.closest?.('#bar') && f.type !== 'range' ? { id: f.id, value: f.value, a: f.selectionStart, b: f.selectionEnd } : null; nav();
-  $('#bar').innerHTML = `<h1>${[...NAV, ...ASIDE].find(x => x[0] === p)[1]}</h1>` + (p === 'block' || p === 'set' ? '' : p === 'find' ? `<form class="find wide" id="ask">${ic('find')}<input id="word" list="dl-word" value="${esc(v.word || '')}" aria-label="pixivで検索" spellcheck="false" autocomplete="off">${res ? `<b class="sum">${res.total.toLocaleString()}個</b>` : ''}</form><datalist id="dl-word">${allTags().slice(0, 1000).map(t => `<option value="${esc(t)}">`).join('')}</datalist><button class="tool" data-a="target">${FIND[S.target]}${ic('down')}</button><button class="tool" data-a="age">${AGE[S.mode]}${ic('down')}</button><button class="tool" data-a="old" aria-label="${S.old ? '古い順' : '新しい順'}">${S.old ? '古い順' : '新しい順'}</button>${across()}` :
+  $('#bar').innerHTML = `<h1>${[...NAV, ...ASIDE].find(x => x[0] === p)[1]}</h1>` + (p === 'block' || p === 'set' ? '' : p === 'find' ? `<form class="find wide" id="ask">${ic('find')}<input id="word" list="dl-word" value="${esc(v.word || '')}" aria-label="pixivで検索" spellcheck="false" autocomplete="off">${res?.total != null ? `<b class="sum">${res.total.toLocaleString()}個</b>` : ''}</form><datalist id="dl-word">${allTags().slice(0, 1000).map(t => `<option value="${esc(t)}">`).join('')}</datalist><button class="tool" data-a="target">${FIND[S.target]}${ic('down')}</button><button class="tool" data-a="age" ${v.who || S.target === 'user' ? 'disabled' : ''}>${AGE[S.mode]}${ic('down')}</button><button class="tool" data-a="old" ${v.who || S.target === 'user' ? 'disabled' : ''} aria-label="${S.old ? '古い順' : '新しい順'}">${S.old ? '古い順' : '新しい順'}</button>${across()}` :
     (p === 'new' || p === 'mark' ? `<button class="tool ${busy ? 'spin' : ''}" data-a="sync" aria-label="更新" title="更新 (F5)">${ic('sync')}</button>` : '') +
     (p === 'mark' ? `<button class="tool" data-a="sort">${SORT[S.sort][0]}${ic('down')}</button><button class="tool" data-a="dir" aria-label="${S.desc ? '降順' : '昇順'}">${ic(S.desc ? 'dn' : 'up')}</button>` : '') +
     `${across()}<label class="find">${ic('find')}<input id="q" value="${esc(v.q)}" placeholder="作品・作者・タグ" spellcheck="false"></label>`) + `<span class="side">${ASIDE.map(([k, t, i]) => `<button data-p="${k}" aria-label="${t}" title="${t}" ${k === p ? 'aria-current="page"' : ''}>${ic(i)}</button>`).join('')}</span>`;
@@ -66,7 +66,8 @@ function head() {
     if (e) s += `<div class="rule">${e.tags.map(t => { const j = isJust(e, t); return `<span class="chip two word" title="${esc(t)}"><button data-a="exact" data-t="${esc(t)}" aria-pressed="${j}" aria-label="${esc(t)} 完全一致"><span>${esc(t)}</span><small>${j ? '完全' : '部分'}</small></button><button data-a="untag" data-t="${esc(t)}" aria-label="${esc(t)}を外す">${ic('x')}</button></span>`; }).join('')}<button class="chip" data-a="addtag" aria-label="タグを追加">${ic('plus')}</button>${e.tags.length > 1 ? `<button class="sw" role="switch" aria-checked="${!!e.all}" data-a="all">すべて一致<i></i></button>` : ''}</div>`;
   }
   if (p === 'shelf' && uid) s = `<div class="rule path"><button data-a="cd" data-f="0" ${v.dir ? '' : 'aria-current="true"'}>本棚</button>${path(folders, v.dir).map(f => `${ic('r')}<button data-a="${f.id === v.dir ? 'dirmenu' : 'cd'}" data-f="${f.id}" ${f.id === v.dir ? 'aria-current="true"' : ''}><span>${esc(f.n)}</span>${f.id === v.dir ? ic('down') : ''}</button>`).join('')}<button class="chip" data-a="mkdir">${ic('plus')}フォルダ</button>${folders.some(f => f.up === v.dir) ? `<button class="sw" role="switch" aria-checked="${!!S.deep}" data-a="deep">サブフォルダも表示<i></i></button>` : ''}</div>`;
-  if (p === 'find' && S.past.length) s = `<div class="rule many">${S.past.map(t => `<span class="chip two" title="${esc(t)}" ${res?.word === t ? 'aria-current="true"' : ''}><button data-a="again" data-t="${esc(t)}"><span>${esc(t)}</span></button><button data-a="forget" data-t="${esc(t)}" aria-label="${esc(t)}を消す">${ic('x')}</button></span>`).join('')}</div>`;
+  if (p === 'find' && v.who) s = `<div class="rule artist">${faceTag(v.who.id, v.who.n)}<b>${esc(v.who.n)}</b></div>`;
+  else if (p === 'find' && S.target !== 'user' && S.past.length) s = `<div class="rule many">${S.past.map(t => `<span class="chip two" title="${esc(t)}" ${res?.word === t ? 'aria-current="true"' : ''}><button data-a="again" data-t="${esc(t)}"><span>${esc(t)}</span></button><button data-a="forget" data-t="${esc(t)}" aria-label="${esc(t)}を消す">${ic('x')}</button></span>`).join('')}</div>`;
   if (p === 'mark') {
     const c = new Map();
     for (const w of works) if (w.bid != null) for (const t of w.tags) c.set(t, (c.get(t) || 0) + 1);
@@ -92,7 +93,8 @@ function body() {
   }
   list = listed();
   const boxes = v.page === 'shelf' && !v.q ? dirs() : '';
-  view.innerHTML = boxes + (list.length ? '<div class="grid"></div>' : boxes ? '' : `<p class="none">${busy && v.page !== 'find' || seeking && v.page === 'find' ? '読み込み中' : v.page === 'find' && !res ? '' : '作品なし'}</p>`) + (v.q ? `<button class="more tool" data-a="wide">${ic('world')}<span>pixivで「${esc(v.q)}」を検索</span></button>` : '') + more();
+  const folk = v.page === 'find' && res?.people?.filter(u => !S.users.some(x => x.id === u.id));
+  view.innerHTML = boxes + (folk?.length ? `<div class="people">${folk.map(u => `<button data-a="artist" data-u="${u.id}" data-n="${esc(u.n)}" title="${esc(u.n)}">${faceTag(u.id, u.n)}<b>${esc(u.n)}</b></button>`).join('')}</div>` : list.length ? '<div class="grid"></div>' : boxes ? '' : `<p class="none">${busy && v.page !== 'find' || seeking && v.page === 'find' ? '読み込み中' : v.page === 'find' && !res ? '' : folk ? '該当なし' : '作品なし'}</p>`) + (v.q ? `<button class="more tool" data-a="wide">${ic('world')}<span>pixivで「${esc(v.q)}」を検索</span></button>` : '') + more();
   lay();
 }
 const listed = () => pick(v.page === 'find' ? (res?.ids || []).map(i => byId.get(i)).filter(Boolean) : works, S, { ...v, ext: v.page === 'new' ? ext() : null, dirs: S.deep || v.q ? v.dir && under(folders, v.dir) : new Set([v.dir]) });
@@ -145,8 +147,8 @@ const go = () => { leave($('#view').scrollTop); draw(); $('#view').scrollTop = 0
 
 // ---- back and forward, like a browser: the side buttons of a mouse, or Alt with an arrow
 let past = [], ahead = [], here = null;
-const spot = () => ({ page: v.page, dir: v.page === 'shelf' ? v.dir : 0, ex: v.page === 'new' ? ext()?.n : undefined, q: v.q, tag: v.tag, word: v.page === 'find' ? v.word : undefined, res: v.page === 'find' ? res : null, y: 0 });
-const same = (a, b) => ['page', 'dir', 'ex', 'q', 'tag', 'word'].every(k => a[k] === b[k]);
+const spot = () => ({ page: v.page, dir: v.page === 'shelf' ? v.dir : 0, ex: v.page === 'new' ? ext()?.n : undefined, q: v.q, tag: v.tag, word: v.page === 'find' ? v.word : undefined, who: v.page === 'find' ? v.who : undefined, whoId: v.page === 'find' ? v.who?.id : undefined, res: v.page === 'find' ? res : null, y: 0 });
+const same = (a, b) => ['page', 'dir', 'ex', 'q', 'tag', 'word', 'whoId'].every(k => a[k] === b[k]);
 function leave(y) {
   const now = spot(); if (here && same(here, now)) { here.res = now.res; return; }
   unpick();
@@ -161,9 +163,9 @@ function travel(from, to) {
     to.push({ ...here, y: $('#view').scrollTop }); here = e;
     Object.assign(v, { page: e.page, q: e.q, tag: e.tag, ex: S.ext.findIndex(x => x.n === e.ex) + 1 });
     if (e.page === 'shelf') v.dir = e.dir;
-    if (e.page === 'find') { v.word = e.word; res = e.res || (res?.word === e.word ? res : null); }
+    if (e.page === 'find') { v.word = e.word; v.who = e.who; res = e.res || (res?.word === e.word && res?.who?.id === e.whoId ? res : null); }
     clearTimeout(typing); document.activeElement?.blur(); unpick(); draw(); $('#view').scrollTop = e.y; paint();
-    if (e.page === 'find' && !res && e.word) find(e.word);
+    if (e.page === 'find' && !res && (e.word || e.who)) find(e.word, 1, e.who);
     return;
   }
 }
@@ -301,24 +303,38 @@ document.addEventListener('drop', e => { e.preventDefault(); const t = target(e)
 document.addEventListener('dragend', () => { drag = null; clearDrop(); });
 
 // ---- search across pixiv
-async function find(word, page = 1) {
-  if (seeking) return;
-  if (page === 1) { res = null; S.past = [word, ...S.past.filter(t => t !== word)].slice(0, 12); save(); Object.assign(v, { page: 'find', word, q: '' }); shut(); }
+// A word leads to works, or to users when those are asked for; `who` leads to everything by one artist.
+const SHEET = 48; let queued = null;
+async function find(word, page = 1, who = null) {
+  // A new search during another one waits for it instead of getting lost.
+  if (seeking) { if (page === 1) queued = [word, 1, who]; return; }
+  const link = !who && /pixiv\.net\/(?:en\/)?users\/(\d+)/.exec(word); if (link) { who = { id: +link[1], n: allUsers().get(+link[1]) || `#${link[1]}` }; word = ''; }
+  const folk = !who && S.target === 'user';
+  if (page === 1) { res = null; if (!who && !folk) S.past = [word, ...S.past.filter(t => t !== word)].slice(0, 12); save(); Object.assign(v, { page: 'find', word, who, q: '' }); shut(); }
   seeking = true; page === 1 ? go() : document.querySelector('[data-a=next60]')?.classList.add('spin');
   try {
+    if (folk) {
+      const got = await invoke('people', { word, page }), had = new Set(res?.people?.map(u => u.id)), add = got.filter(u => !had.has(u.id));
+      for (const u of add) if (u.face) faces.set(u.id, u.face);
+      res = { word, people: [...(res?.people || []), ...add], ids: [], total: null, page, end: got.length < 10 || !add.length };
+    } else if (who && page === 1) { const all = await invoke('works_of', { uid: who.id }); res = { word, who, all, ids: [], total: all.length, page: 0, end: !all.length }; faceOf(who.id); }
     // Pages where every work is blocked are passed over, but only a few at a time.
-    for (let i = 0, got = 0; i < 3 && !got; i++, page++) {
-      const r = await invoke('search', { word, target: S.target, old: S.old, mode: S.mode, noAi: S.tags.some(t => norm(t) === norm(AI)), page });
+    for (let i = 0, got = 0; !folk && i < 3 && !got && !res?.end; i++, page++) {
+      const r = who ? await invoke('artist', { uid: who.id, ids: res.all.slice((page - 1) * SHEET, page * SHEET) }) : await invoke('search', { word, target: S.target, old: S.old, mode: S.mode, noAi: S.tags.some(t => norm(t) === norm(AI)), page });
       for (const x of r.works) { const w = prepare(x), o = byId.get(w.id); if (o) Object.assign(o, w); else { works.push(w); byId.set(w.id, w); } }
       const had = new Set(res?.ids), no = blocker(S), add = r.ids.filter(i => !had.has(i));
-      res = { word, ids: [...(res?.ids || []), ...add], total: r.total, page, end: !r.ids.length || page * 60 >= r.total };
-      if (here?.page === 'find' && here.word === word) here.res = res;
+      res = who ? { ...res, ids: [...res.ids, ...add], page, end: page * SHEET >= res.all.length } : { word, ids: [...(res?.ids || []), ...add], total: r.total, page, end: !r.ids.length || page * 60 >= r.total };
       got = add.filter(i => !no(byId.get(i))).length; if (res.end) break;
     }
   } catch (e) { fail(e); if (res) res.stuck = true; }
-  seeking = false; if (v.page === 'find') page > 2 ? grow() : draw();
+  seeking = false; if (here?.page === 'find' && here.word === word && here.whoId === who?.id) here.res = res;
+  if (queued) { const q = queued; queued = null; if (v.page === 'find') return find(...q); }
+  if (v.page === 'find') page > 2 && !folk ? grow() : draw();
 }
-const nextPage = () => res && !res.end && find(res.word, res.page + 1);
+const nextPage = () => res && !res.end && find(res.word, res.page + 1, res.who);
+// Words from elsewhere are tags, whatever was searched for last.
+const seek = t => { if (S.target === 'user') S.target = 's_tag'; find(t); };
+function artist(id, n) { if (v.page === 'find' && v.who?.id === id) return shut(); find(v.page === 'find' && res?.people ? v.word : '', 1, { id, n }); }
 
 // ---- animated works
 let film = 0;
@@ -363,6 +379,8 @@ async function big(id) {
 }
 // The caption and the artist's picture, asked for once each. A work reads fine without them, so a failure stays quiet.
 const told = new Map(), faces = new Map();
+const faceTag = (id, n) => `<span class="face">${faces.get(id) ? `<img src="${src(faces.get(id))}" alt="">` : esc([...n][0] || '')}</span>`;
+const faceOf = id => { if (!faces.has(id)) invoke('face', { uid: id }).then(u => { faces.set(id, u); if (v.who?.id === id) head(); }, () => {}); };
 async function tell(w) {
   const at = () => cur?.id === w.id && side();
   if (!told.has(w.id)) await invoke('about', { id: w.id }).then(t => { told.set(w.id, caption(t || '')); at(); }, () => {});
@@ -402,12 +420,12 @@ $('#big').addEventListener('click', e => { if (panned && e.target.closest('.roll
 // More by the same artist, from what is already here. This asks pixiv for nothing.
 function others(w) {
   const no = blocker(S), l = works.filter(x => x.uid === w.uid && x.id !== w.id && !x.gone && !no(x)).sort((a, b) => b.id - a.id).slice(0, 12);
-  return l.length ? `<h3>この作者の作品</h3><div class="others">${l.map(x => `<button data-a="open" data-w="${x.id}" aria-label="${esc(x.t || '作品')}を開く"><img ${soon(thumb(x.url))} src="${src(thumb(x.url))}" data-alt="${src(x.url)}" alt="" loading="lazy" draggable="false"></button>`).join('')}</div>` : '';
+  return `<h3>この作者の作品<button data-a="artist" data-u="${w.uid}" data-n="${esc(w.u)}">すべて表示</button></h3><div class="others">${l.map(x => `<button data-a="open" data-w="${x.id}" aria-label="${esc(x.t || '作品')}を開く"><img ${soon(thumb(x.url))} src="${src(thumb(x.url))}" data-alt="${src(x.url)}" alt="" loading="lazy" draggable="false"></button>`).join('')}</div>`;
 }
 function side() {
   const w = cur, was = $('#big [data-a=play]');
   $('#big aside').dataset.w = w.id;
-  $('#big aside').innerHTML = `<button class="x" data-a="close" aria-label="閉じる">${ic('back')}</button><button class="who" data-a="user"><span class="face">${faces.get(w.uid) ? `<img src="${src(faces.get(w.uid))}" alt="">` : esc([...w.u][0] || '')}</span><b>${esc(w.u)}</b></button><h2>${esc(w.t)}</h2>${told.get(w.id) ? `<div class="cap">${told.get(w.id)}</div>` : ''}<div class="tg">${w.tags.map(t => `<button class="chip" data-a="tag" data-t="${esc(t)}">${esc(t)}</button>`).join('')}</div>${w.d ? `<time>${new Date(w.d).toLocaleString('ja-JP', { dateStyle: 'medium', timeStyle: 'short' })}</time>` : ''}${w.bid != null ? stars(w.star) : ''}${w.k === 2 ? `<div class="act"><button class="tool" data-a="play">${ic('play')}再生</button></div>` : ''}<button class="fab" data-a="mark" aria-pressed="${w.bid != null}" aria-label="${w.bid != null ? 'ブックマークを解除' : 'ブックマーク'}">${ic('heart')}</button>${others(w)}`;
+  $('#big aside').innerHTML = `<button class="x" data-a="close" aria-label="閉じる">${ic('back')}</button><button class="who" data-a="user">${faceTag(w.uid, w.u)}<b>${esc(w.u)}</b></button><h2>${esc(w.t)}</h2>${told.get(w.id) ? `<div class="cap">${told.get(w.id)}</div>` : ''}<div class="tg">${w.tags.map(t => `<button class="chip" data-a="tag" data-t="${esc(t)}">${esc(t)}</button>`).join('')}</div>${w.d ? `<time>${new Date(w.d).toLocaleString('ja-JP', { dateStyle: 'medium', timeStyle: 'short' })}</time>` : ''}${w.bid != null ? stars(w.star) : ''}${w.k === 2 ? `<div class="act"><button class="tool" data-a="play">${ic('play')}再生</button></div>` : ''}<button class="fab" data-a="mark" aria-pressed="${w.bid != null}" aria-label="${w.bid != null ? 'ブックマークを解除' : 'ブックマーク'}">${ic('heart')}</button>${others(w)}`;
   if (was && toggle) $('#big [data-a=play]').replaceWith(was);
 }
 // A work that has left the list meanwhile gives its place to the one after it.
@@ -505,7 +523,7 @@ async function start() {
   const was = S.resume; if (was) { delete S.resume; save(); Object.assign(v, { page: was.page, q: was.q, tag: was.tag, ex: S.ext.findIndex(x => x.n === was.ex) + 1, dir: folders.some(f => f.id === was.dir) ? was.dir : 0 }); }
   go(); if (was) { $('#view').scrollTop = was.y; paint(); }
   lookout();
-  if (was?.page === 'find' && was.word) find(was.word);
+  if (was?.page === 'find' && (was.word || was.who)) find(was.word, 1, was.who);
   if (uid) { await sync(); await syncMarks(); }
 }
 listen('marks', e => { note = `ブックマーク ${e.payload.done}/${e.payload.total}`; nav(); });
@@ -514,9 +532,9 @@ listen('update', e => { if (got !== e.payload) { got = e.payload; nav(); } });
 listen('signin', async e => { if (e.payload === 'ok') { await reload(); draw(); await sync(); await syncMarks(); } else if (e.payload !== 'closed') toast(say(e.payload)); });
 
 const tagMenu = (t, x, y) => menu(mi('only', 'このタグだけ') + mi('w', 'pixiv全体で検索') + S.ext.map((e, i) => e.tags.some(k => norm(k) === norm(t)) ? '' : mi('+' + i, `抽出「${e.n}」に加える`)).join('') + '<hr>' + mi('b', 'タグをブロック', 'red'), x, y, i => {
-  if (i === 'only') makeExt(t); else if (i === 'w') find(t); else if (i === 'b') block('tag', t); else { const e = S.ext[+i.slice(1)]; change(`「${t}」を追加`, () => e.tags.push(t)); }
+  if (i === 'only') makeExt(t); else if (i === 'w') seek(t); else if (i === 'b') block('tag', t); else { const e = S.ext[+i.slice(1)]; change(`「${t}」を追加`, () => e.tags.push(t)); }
 });
-const redo = () => { v.word = $('#word')?.value.trim() || v.word; save(); v.word ? find(v.word) : head(); };
+const redo = () => { v.word = $('#word') ? $('#word').value.trim() : v.word; save(); if (v.word) find(v.word); else { v.who = res = null; draw(); } };
 const askTag = (x, y, fn) => { const no = new Set([...S.tags, ...S.ext.flatMap(e => e.tags)].map(norm)); menu(`<form><input id="tagin" aria-label="タグ" placeholder="タグ" spellcheck="false"><div class="sug">${allTags().filter(t => !no.has(norm(t))).slice(0, 12).map(t => `<button type="button" class="chip" data-i="${esc(t)}">${esc(t)}</button>`).join('')}</div></form>`, x, y, fn); };
 
 document.addEventListener('click', e => {
@@ -530,12 +548,12 @@ document.addEventListener('click', e => {
     login() { invoke('sign_in').catch(fail); }, open() { !cur && (sel.size || e.ctrlKey || e.shiftKey) ? choose(w, e.shiftKey) : big(w.id); }, prev() { step(-1); }, next() { step(1); }, close: shut, link() { const id = +/^https:\/\/www\.pixiv\.net\/(?:en\/)?artworks\/(\d+)/.exec(d.u)?.[1]; if (byId.has(id)) big(id); else invoke('open_link', { url: d.u }).catch(fail); },
     async update() { got = 0; nav(); S.resume = { ...spot(), res: null, y: $('#view').scrollTop }; await save(); try { await invoke('update', { version: newer }); } catch (e) { got = null; delete S.resume; save(); nav(); toast(e === 'net' ? '更新失敗・GitHubに接続できない' : say(e)); } },
     mark() { mark(w); }, tag() { tagMenu(d.t, x, y); },
-    user() { menu(mi('s', 'この作者だけ') + '<hr>' + mi('b', 'ユーザーをブロック', 'red'), x, y, i => { if (i === 'b') block('user', { id: w.uid, n: w.u }); else { v.q = w.u; if (v.page === 'new') v.ex = 0; shut(); go(); } }); },
+    user() { menu(mi('a', '作品一覧') + mi('s', 'この作者だけ') + '<hr>' + mi('b', 'ユーザーをブロック', 'red'), x, y, i => { if (i === 'a') artist(w.uid, w.u); else if (i === 'b') block('user', { id: w.uid, n: w.u }); else { v.q = w.u; if (v.page === 'new') v.ex = 0; shut(); go(); } }); },
     star() { w.star = w.star === +d.n ? 0 : +d.n; invoke('star', { id: w.id, n: w.star }); if (cur === w) side(); if (v.page === 'mark' && S.sort === 'star' && !cur) draw(); else refresh(w); },
     sort() { menu(Object.entries(SORT).map(([k, s]) => mi(k, s[0], k === S.sort ? 'on' : '')).join(''), x, y, k => { S.sort = k; S.desc = !['user', 'title'].includes(k); save(); go(); }); },
     dir() { S.desc = !S.desc; save(); go(); }, bt() { v.tag = v.tag === d.t ? null : d.t; go(); },
     sync() { v.page === 'mark' ? syncMarks() : sync(); }, older() { if (busy) return; empty = 0; hunt = { left: HUNT, from: found(), had: list.length }; older(); }, halt() { hunt = null; empty = DRY; foot(); },
-    again() { find(d.t); }, forget() { S.past = S.past.filter(t => t !== d.t); save(); head(); }, next60: nextPage, wide() { find(v.q.trim()); }, play() { toggle?.(); },
+    again() { seek(d.t); }, artist() { artist(+d.u, d.n); }, forget() { S.past = S.past.filter(t => t !== d.t); save(); head(); }, next60: nextPage, wide() { seek(v.q.trim()); }, play() { toggle?.(); },
     target() { menu(Object.entries(FIND).map(([k, t]) => mi(k, t, k === S.target ? 'on' : '')).join(''), x, y, k => { S.target = k; redo(); }); },
     age() { menu(Object.entries(AGE).map(([k, t]) => mi(k, t, k === S.mode ? 'on' : '')).join(''), x, y, k => { S.mode = k; redo(); }); }, old() { S.old = !S.old; redo(); },
     newex() { askTag(x, y, makeExt); }, addtag() { askTag(x, y, t => { if (!ex.tags.some(k => norm(k) === norm(t))) change(`「${t}」を追加`, () => ex.tags.push(t)); }); },
@@ -575,7 +593,7 @@ document.addEventListener('input', e => {
   if (e.target.id === 'num') { S.n = +e.target.value; e.target.setAttribute('aria-valuetext', S.n || '自動'); e.target.nextElementSibling.textContent = S.n || '自動'; lay(); save(); }
 });
 document.addEventListener('keydown', e => {
-  if (e.key === 'F5' || (e.ctrlKey && e.key === 'r')) { e.preventDefault(); if (uid) v.page === 'mark' ? syncMarks() : v.page === 'find' ? v.word && find(v.word) : sync(); return; }
+  if (e.key === 'F5' || (e.ctrlKey && e.key === 'r')) { e.preventDefault(); if (uid) v.page === 'mark' ? syncMarks() : v.page === 'find' ? (v.word || v.who) && find(v.word, 1, v.who) : sync(); return; }
   if (e.ctrlKey && e.key === 'f') { e.preventDefault(); ($('#q') || $('#word'))?.select(); return; }
   if (cur && e.ctrlKey && ['+', ';', '=', '-', '0'].includes(e.key)) { e.preventDefault(); rescale(e.key === '0' ? EASE : scale() * (e.key === '-' ? 1 / 1.2 : 1.2), innerWidth / 2, innerHeight / 2); return; }
   if (e.altKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) { e.preventDefault(); e.key === 'ArrowLeft' ? back() : forward(); return; }

@@ -214,3 +214,8 @@ nav button[aria-current=page] svg{fill:none}nav button:hover:not([aria-current])
 .set footer{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 20px;padding:14px 0 20px 148px;font-size:13px;color:var(--sub)}.set footer b{color:var(--ink)}.set footer button{color:var(--ac);text-decoration:underline;text-underline-offset:4px;padding:0}
 @container main (max-width:640px){.opt{grid-template-columns:minmax(0,1fr);gap:7px;margin-bottom:18px}.opt:has(.sw){grid-template-columns:1fr auto}.set footer{padding-left:0}.start button{flex-direction:column;gap:2px}.start b{font-size:11px}}
 .set{margin-inline:8px}.dirs,.cols,.foot{margin-inline:8px}.sw i{border-radius:3px}.sw i::after{border-radius:2px}
+/* ---- users: a tile each, and the artist whose works are listed */
+.tool:disabled{opacity:.4;cursor:default}
+.people{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:2px;margin:0 8px 16px}.people button{display:flex;align-items:center;gap:14px;height:72px;padding:0 14px;background:var(--side);border-radius:3px;text-align:start}.people b{font-size:14px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.people button:hover{background:var(--ac);color:var(--on)}
+.artist{align-items:center;gap:12px;padding-bottom:6px}.artist b{font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#big h3{display:flex;align-items:baseline;justify-content:space-between}#big h3 button{font-size:13px;font-weight:500;color:var(--ac);text-decoration:underline;text-underline-offset:4px}

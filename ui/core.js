@@ -45,7 +45,7 @@ export const blocker = s => {
 export const SORT = {
   add: ['追加した順', w => w.bid], date: ['投稿日', w => w.d], user: ['作者', w => w.u], title: ['タイトル', w => w.t], star: ['評価', w => w.star],
 };
-export const FIND = { s_tag: 'タグ', s_tag_full: 'タグと完全一致', s_tc: 'タイトル・説明', s_tag_tc: 'すべて' };
+export const FIND = { s_tag: 'タグ', s_tag_full: 'タグと完全一致', s_tc: 'タイトル・説明', s_tag_tc: 'すべて', user: 'ユーザー' };
 export const AGE = { all: '全年齢とR-18', safe: '全年齢', r18: 'R-18' };
 // Folders of the shelf. 0 is the shelf itself.
 const byName = (a, b) => a.n.localeCompare(b.n, 'ja', { numeric: true }) || a.id - b.id;

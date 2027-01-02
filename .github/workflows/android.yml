@@ -29,8 +29,6 @@ jobs:
           PC_BASE=http://127.0.0.1:8787 tauri android build --debug --apk --target x86_64
           mkdir -p out && cp "$(find src-tauri/gen/android/app/build/outputs/apk -path '*debug*' -name '*.apk' | head -1)" out/test.apk
       - run: scripts/build-apk.sh x86_64 out/release.apk
-      - run: npm install --no-save playwright@1.66.1
-        env: { PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1' }
       - run: scripts/test-android.sh out/test.apk out/release.apk
         env: { OUT: '${{ runner.temp }}/android' }
       - name: Small copies of the screens, for reading from the log

@@ -230,3 +230,6 @@ nav button[aria-current=page] svg{fill:none}nav button:hover:not([aria-current])
 @container main (max-width:480px){.bar>[data-a=sort]{flex:1 1 var(--unit)}}@container main (max-width:400px){.bar:not(:has(.wide)) h1{font-size:16px}.bar:not(:has(.wide))>.num input{width:44px}}
 /* Two fingers size the opened picture, not the page. */
 @media(hover:none){html{touch-action:pan-x pan-y}body{-webkit-touch-callout:none}.pic,.pic img{-webkit-user-select:none;user-select:none}}
+button{-webkit-tap-highlight-color:transparent}
+/* On a phone the update gets a line of its own above the pages. */
+@media(max-width:480px){nav{flex-wrap:wrap}nav .upd{order:-1;flex:0 0 100%;width:100%;height:40px;margin:0;border-radius:0}}

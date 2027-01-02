@@ -156,7 +156,8 @@ const same = (a, b) => ['page', 'dir', 'ex', 'q', 'tag', 'word', 'whoId'].every(
 function leave(y) {
   const now = spot(); if (here && same(here, now)) { here.res = now.res; return; }
   unpick();
-  if (here) { past = [...past.slice(-49), { ...here, y }]; ahead = []; }
+  // A search page without a search is not worth coming back to.
+  if (here && !(here.page === 'find' && !here.word && !here.whoId)) { past = [...past.slice(-49), { ...here, y }]; ahead = []; }
   here = now;
 }
 function travel(from, to) {

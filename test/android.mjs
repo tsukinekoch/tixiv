@@ -1,7 +1,7 @@
 // Drives the Android test build on a running emulator against the stand-in pixiv. Build it with PC_BASE=http://127.0.0.1:8787.
 import { execFileSync } from 'node:child_process'; import fs from 'node:fs'; import assert from 'node:assert/strict'; import { createRequire } from 'node:module';
 import { server, log, PORT, st } from './mock.mjs';
-const { chromium } = createRequire(import.meta.url)('playwright');
+const { _android } = createRequire(import.meta.url)('playwright');
 const OUT = process.env.OUT || '/tmp/android', PKG = 'dev.tsukineko.tixiv', zz = ms => new Promise(r => setTimeout(r, ms)), T = 120000; fs.mkdirSync(OUT, { recursive: true });
 const adb = (...a) => execFileSync(process.env.ADB || 'adb', a, { maxBuffer: 1 << 26 }), sh = (...a) => adb('shell', ...a).toString().trim();
 const shot = n => fs.writeFileSync(`${OUT}/${n}.png`, adb('exec-out', 'screencap', '-p'));
@@ -11,7 +11,8 @@ if (process.argv[2]) { adb('install', '-r', process.argv[2]); }
 sh('pm', 'clear', PKG); st.release = null;
 let b, page; const launch = async () => {
   sh('am', 'start', '-W', '-n', `${PKG}/.MainActivity`);
-  for (const end = Date.now() + T; ;) { try { const pid = sh('pidof', PKG); adb('forward', 'tcp:9333', `localabstract:webview_devtools_remote_${pid}`); b = await chromium.connectOverCDP('http://127.0.0.1:9333', { timeout: 20000 }); page = b.contexts()[0].pages().find(p => p.url().includes('tauri.localhost')); if (page) break; } catch (e) { if (Date.now() > end) throw e; } await zz(1000); }
+  const [phone] = await _android.devices(); phone.setDefaultTimeout(30000); b = phone;
+  for (const end = Date.now() + T; ;) { try { const v = await phone.webView({ pkg: PKG }, { timeout: 20000 }), first = await v.page(); page = first.context().pages().find(p => p.url().includes('tauri.localhost')); if (page) break; } catch (e) { if (Date.now() > end) throw e; } await zz(1000); if (Date.now() > end) throw Error('no page'); }
   page.setDefaultTimeout(T);
 };
 let bad = 0;

@@ -17,7 +17,7 @@ jobs:
       GH_REPO: ${{ github.repository }}
     steps:
       - run: |
-          id=$(gh run list -w android -b main -e push -s success -L 1 --json databaseId -q '.[0].databaseId'); id=${id:-53292933880}
+          id=$(gh run list -w android -e push -s success -L 1 --json databaseId -q '.[0].databaseId'); echo "From run $id"
           gh run download "$id" -n Tixiv-trial -D out
           if gh release view trial > /dev/null 2>&1; then gh release upload trial out/Tixiv-trial.apk --clobber
           else gh release create trial out/Tixiv-trial.apk --prerelease --latest=false --target "$GITHUB_SHA" --title "Tixiv trial (Android)" --notes "For trying out only. It has a throwaway key: uninstall it before installing the real Tixiv.apk."; fi

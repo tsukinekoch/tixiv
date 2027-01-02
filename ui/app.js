@@ -1,4 +1,4 @@
-import { FIND, AGE, AI, defaults, matcher, isJust, upgrade, blocker, pick, place, prepare, thumb, norm, SORT, inside, tree, under, path, freeName, LOOK, look, goal } from './core.js';
+import { FIND, AGE, ORDER, MANY, crowd, AI, defaults, matcher, isJust, upgrade, blocker, pick, place, prepare, thumb, norm, SORT, inside, tree, under, path, freeName, LOOK, look, goal } from './core.js';
 const { invoke, convertFileSrc } = window.__TAURI__.core, { listen } = window.__TAURI__.event;
 const $ = s => document.querySelector(s), esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt()};`);
 const P = {
@@ -18,7 +18,7 @@ const SAY = {
   place: '更新失敗・保存先に書き込めない', swap: '更新失敗・Tixiv.exeを差し替えられない', moved: '更新失敗・Tixiv.exeが元の場所にない', broken: '更新失敗・ファイル破損', start: '更新失敗・新しい版が起動しない',
 };
 const say = e => SAY[e] || `エラー（${e}）`;
-let settled = false, S = defaults(), works = [], byId = new Map(), uid = null, seenTo = 0, ended = false, busy = '', note = '', newer = null, got = null;
+let settled = false, S = defaults(), works = [], byId = new Map(), uid = null, premium = false, phone = false, seenTo = 0, ended = false, busy = '', note = '', newer = null, got = null;
 let seeking = false, res = null;   // the search on screen: { word, ids, total, page, end }, with `people` for users or `who` and `all` for one artist
 let folders = [], sel = new Set(), anchor = null, drag = null;   // the shelf, and the works chosen in any list
 const touch = matchMedia('(hover:none)').matches;   // a phone: no pointer to hover or drag with
@@ -28,7 +28,7 @@ let list = [], spots = { at: [] }, cur = null, undo = null, tm;
 const save = () => invoke('save', { settings: S });
 async function reload() {
   const d = await invoke('load');
-  works = d.works.map(prepare); byId = new Map(works.map(w => [w.id, w])); if (cur) { const w = byId.get(cur.id); if (w) cur = Object.assign(w, { pages: cur.pages, film: cur.film }); } uid = d.uid; ended = d.end; folders = d.folders; if (!folders.some(f => f.id === v.dir)) v.dir = 0;
+  works = d.works.map(prepare); byId = new Map(works.map(w => [w.id, w])); if (cur) { const w = byId.get(cur.id); if (w) cur = Object.assign(w, { pages: cur.pages, film: cur.film }); } uid = d.uid; premium = d.premium; phone = d.phone; ended = d.end; folders = d.folders; if (!folders.some(f => f.id === v.dir)) v.dir = 0;
   // Read once: replacing them later would lose a change made in a menu that was open meanwhile.
   if (!settled) { settled = true; if (d.settings) S = upgrade({ ...S, ...d.settings }); }
   return d;
@@ -50,10 +50,12 @@ function nav() {
   $('#nav').innerHTML = NAV.map(([k, t, i]) => `<button data-p="${k}" ${k === v.page ? 'aria-current="page"' : ''}>${ic(i)}${t}<b>${k === 'new' ? fresh() || '' : ''}</b></button>`).join('') + `<small>${esc(note)}</small>` + (newer ? `<button class="upd" data-a="update" ${got == null ? '' : 'disabled'}>${ic('sync')}${got == null ? `${esc(newer)}に更新` : `更新中 ${got}%`}</button>` : '');
 }
 const across = () => `<label class="num">横<input type="range" id="num" min="0" max="10" value="${S.n}" aria-valuetext="${S.n || '自動'}"><output>${S.n || '自動'}</output></label>`;
+const noAi = () => S.tags.some(t => norm(t) === norm(AI)), aiTool = off => `<button class="tool" data-a="ai" ${off ? 'disabled' : ''}>${noAi() ? 'AIなし' : 'AIあり'}</button>`;
+const order = () => S.order === 'hot' && !premium ? 'new' : S.order;
 function head() {
   const p = v.page, f = document.activeElement, typed = f?.closest?.('#bar') && f.type !== 'range' ? { id: f.id, value: f.value, a: f.selectionStart, b: f.selectionEnd } : null; nav();
-  $('#bar').innerHTML = `<h1>${[...NAV, ...ASIDE].find(x => x[0] === p)[1]}</h1>` + (p === 'block' || p === 'set' ? '' : p === 'find' ? `<form class="find wide" id="ask">${ic('find')}<input id="word" list="dl-word" value="${esc(v.word || '')}" aria-label="pixivで検索" spellcheck="false" autocomplete="off">${res?.total != null ? `<b class="sum">${res.total.toLocaleString()}個</b>` : ''}</form><datalist id="dl-word">${allTags().slice(0, 1000).map(t => `<option value="${esc(t)}">`).join('')}</datalist><button class="tool" data-a="target">${FIND[S.target]}${ic('down')}</button><button class="tool" data-a="age" ${v.who || S.target === 'user' ? 'disabled' : ''}>${AGE[S.mode]}${ic('down')}</button><button class="tool" data-a="old" ${v.who || S.target === 'user' ? 'disabled' : ''} aria-label="${S.old ? '古い順' : '新しい順'}">${S.old ? '古い順' : '新しい順'}</button>${across()}` :
-    (p === 'new' || p === 'mark' ? `<button class="tool ${busy ? 'spin' : ''}" data-a="sync" aria-label="更新" title="更新 (F5)">${ic('sync')}</button>` : '') +
+  $('#bar').innerHTML = `<h1>${[...NAV, ...ASIDE].find(x => x[0] === p)[1]}</h1>` + (p === 'block' || p === 'set' ? '' : p === 'find' ? `<form class="find wide" id="ask">${ic('find')}<input id="word" list="dl-word" value="${esc(v.word || '')}" aria-label="pixivで検索" spellcheck="false" autocomplete="off">${res?.total != null ? `<b class="sum">${res.total.toLocaleString()}個</b>` : ''}</form><datalist id="dl-word">${allTags().slice(0, 1000).map(t => `<option value="${esc(t)}">`).join('')}</datalist><button class="tool" data-a="target">${FIND[S.target]}${ic('down')}</button><button class="tool" data-a="age" ${v.who || S.target === 'user' ? 'disabled' : ''}>${AGE[S.mode]}${ic('down')}</button><button class="tool" data-a="order" ${v.who || S.target === 'user' ? 'disabled' : ''}>${ORDER[order()]}${ic('down')}</button><button class="tool" data-a="many" aria-pressed="${S.many > 0}" ${v.who || S.target === 'user' ? 'disabled' : ''}>${S.many ? `${S.many}users以上` : '人気'}${ic('down')}</button>${aiTool(S.target === 'user' && !v.who)}${across()}` :
+    (p === 'new' || p === 'mark' ? `<button class="tool ${busy ? 'spin' : ''}" data-a="sync" aria-label="更新" title="更新 (F5)">${ic('sync')}</button>` : '') + (p === 'new' ? aiTool() : '') +
     (p === 'mark' ? `<button class="tool" data-a="sort">${SORT[S.sort][0]}${ic('down')}</button><button class="tool" data-a="dir" aria-label="${S.desc ? '降順' : '昇順'}">${ic(S.desc ? 'dn' : 'up')}</button>` : '') +
     `${across()}<label class="find">${ic('find')}<input id="q" value="${esc(v.q)}" placeholder="作品・作者・タグ" spellcheck="false"></label>`) + `<span class="side">${ASIDE.map(([k, t, i]) => `<button data-p="${k}" aria-label="${t}" title="${t}" ${k === p ? 'aria-current="page"' : ''}>${ic(i)}</button>`).join('')}</span>`;
   // A finished sync redraws the bar; whatever is being typed stays.
@@ -94,10 +96,12 @@ function body() {
   list = listed();
   const boxes = v.page === 'shelf' && !v.q ? dirs() : '';
   const folk = v.page === 'find' && res?.people?.filter(u => !S.users.some(x => x.id === u.id));
-  view.innerHTML = boxes + (folk?.length ? `<div class="people">${folk.map(u => `<button data-a="artist" data-u="${u.id}" data-n="${esc(u.n)}" title="${esc(u.n)}">${faceTag(u.id, u.n)}<b>${esc(u.n)}</b></button>`).join('')}</div>` : list.length ? '<div class="grid"></div>' : boxes ? '' : `<p class="none">${busy && v.page !== 'find' || seeking && v.page === 'find' ? '読み込み中' : v.page === 'find' && !res ? '' : folk ? '該当なし' : '作品なし'}</p>`) + (v.q ? `<button class="more tool" data-a="wide">${ic('world')}<span>pixivで「${esc(v.q)}」を検索</span></button>` : '') + more();
+  view.innerHTML = boxes + (folk?.length ? `<div class="people">${folk.map(u => `<button data-a="artist" data-u="${u.id}" data-n="${esc(u.n)}" title="${esc(u.n)}">${faceTag(u.id, u.n)}<b>${esc(u.n)}</b></button>`).join('')}</div>` : list.length ? (v.page === 'find' && res?.top?.includes(list[0].id) ? '<h2 class="best">人気作品</h2>' : '') + '<div class="grid"></div>' : boxes ? '' : `<p class="none">${busy && v.page !== 'find' || seeking && v.page === 'find' ? '読み込み中' : v.page === 'find' && !res ? '' : folk ? '該当なし' : '作品なし'}</p>`) + (v.q ? `<button class="more tool" data-a="wide">${ic('world')}<span>pixivで「${esc(v.q)}」を検索</span></button>` : '') + more();
   lay();
 }
-const listed = () => pick(v.page === 'find' ? (res?.ids || []).map(i => byId.get(i)).filter(Boolean) : works, S, { ...v, ext: v.page === 'new' ? ext() : null, dirs: S.deep || v.q ? v.dir && under(folders, v.dir) : new Set([v.dir]) });
+// The few popular works pixiv names come first, and only there.
+const wanted = () => { const top = res?.top || [], t = new Set(top); return [...top, ...(res?.ids || []).filter(i => !t.has(i))]; };
+const listed = () => pick(v.page === 'find' ? wanted().map(i => byId.get(i)).filter(Boolean) : works, S, { ...v, ext: v.page === 'new' ? ext() : null, dirs: S.deep || v.q ? v.dir && under(folders, v.dir) : new Set([v.dir]) });
 const ask = () => v.page === 'find' && res && !res.end ? `<button class="more tool" data-a="next60">さらに読み込む</button>` : v.page === 'new' && hunt ? `<button class="more tool" data-a="halt">停止（${found() - hunt.from}個確認済み）</button>` : v.page === 'new' && ended && uid ? '<p class="none">これ以前はなし</p>' : v.page === 'new' && !ended ? `<button class="more tool ${busy ? 'spin' : ''}" data-a="older">${busy === 'older' ? '読み込み中' : 'さらに読み込む'}</button>` : '';
 // How many works of the feed are here, how many of them the tab takes, and how far back they go.
 let depth = 0;
@@ -117,14 +121,14 @@ function grow() {
 function foot() { $('#view>.foot')?.remove(); $('#view').insertAdjacentHTML('beforeend', more()); }
 // Room under each picture for its title, artist and stars, and the gap to the next one.
 const below = () => (look(S, 'names') === 'on' ? 50 : v.page === 'mark' ? 4 : 0) + (v.page === 'mark' ? 24 : 0) + (look(S, 'names') === 'on' || v.page === 'mark' ? 12 : 8);
-const cutAt = () => v.page === 'new' ? list.findIndex(w => w.id <= seenTo) : -1;
+const cutAt = () => v.page === 'new' ? list.findIndex(w => w.id <= seenTo) : v.page === 'find' && res?.top?.length && res.top.includes(list[0]?.id) ? list.findIndex(w => !res.top.includes(w.id)) : -1;
 // Positions are worked out for everything; only the cards near the screen exist.
 function lay() {
   const g = $('.grid'); if (!g) return;
   spots = place(list, g.clientWidth, S.n, below(), cutAt());
   g.style.height = spots.height + 'px';
   g.replaceChildren();
-  if (spots.line != null) g.insertAdjacentHTML('beforeend', `<div class="seen" style="top:${spots.line}px">閲覧済み</div>`);
+  if (spots.line != null) g.insertAdjacentHTML('beforeend', `<div class="seen" style="top:${spots.line}px">${v.page === 'find' ? ORDER[order()] : '閲覧済み'}</div>`);
   paint();
 }
 function paint() {
@@ -142,7 +146,7 @@ function paint() {
   });
 }
 function refresh(w) { const e = $(`.w[data-w="${w.id}"]`); if (e) e.innerHTML = card(w); }
-const draw = () => { const y = $('#view').scrollTop; head(); body(); $('#view').classList.toggle('picking', sel.size > 0); $('#view').scrollTop = y; paint(); if (cur) side(); };
+const draw = () => { const y = $('#view').scrollTop; head(); body(); $('#view').classList.toggle('picking', sel.size > 0); $('#view').scrollTop = y; paint(); if (cur) side(); hold(); };
 const go = () => { leave($('#view').scrollTop); draw(); $('#view').scrollTop = 0; paint(); };
 
 // ---- back and forward, like a browser: the side buttons of a mouse, or Alt with an arrow
@@ -170,6 +174,11 @@ function travel(from, to) {
   }
 }
 function back() { if (!$('#menu').hidden) $('#menu').hidden = true; else if (cur) shut(); else if (sel.size) { unpick(); marks(); } else travel(past, ahead); }
+// A phone's back button does the same while there is something to go back to, and leaves the app otherwise. Android has to know beforehand.
+let held = false;
+function hold() { const on = !$('#menu').hidden || !!cur || sel.size > 0 || past.length > 0; if (phone && on !== held) { held = on; invoke('hold_back', { on }); } }
+addEventListener('phoneback', () => { back(); hold(); });
+new MutationObserver(hold).observe($('#menu'), { attributeFilter: ['hidden'] }); new MutationObserver(hold).observe($('#big'), { attributeFilter: ['hidden'] });
 function forward() { if ($('#menu').hidden && !cur) travel(ahead, past); }
 document.addEventListener('mousedown', e => { if (e.button > 2) e.preventDefault(); });
 document.addEventListener('mouseup', e => { if (e.button === 3 || e.button === 4) { e.preventDefault(); e.button === 3 ? back() : forward(); } });
@@ -189,7 +198,7 @@ function settings() {
   const row = (k, [t, l]) => k === 'names'
     ? `<div class="opt"><h2 id="o-${k}">${t}</h2><button class="sw" role="switch" data-a="look" data-k="${k}" data-x="${look(S, k) === 'on' ? 'off' : 'on'}" aria-checked="${look(S, k) === 'on'}" aria-labelledby="o-${k}"><i></i></button></div>`
     : `<div class="opt"><h2 id="o-${k}">${t}</h2><div class="seg ${k}" role="radiogroup" aria-labelledby="o-${k}">${(k === 'zoom' ? ['90', '100', '110', '125', '150'] : Object.keys(l)).map(x => `<button role="radio" data-a="look" data-k="${k}" data-x="${x}" aria-checked="${look(S, k) === x}" aria-label="${l[x]}" title="${l[x]}">${FACE[k](x, l[x])}</button>`).join('')}</div></div>`;
-  return `<div class="set">${Object.entries(LOOK).map(e => row(...e)).join('')}<footer><b>Tixiv ${esc(version)}</b><button data-a="check">更新を確認</button><span>開発者 古野月雲</span></footer></div>`;
+  return `<div class="set">${Object.entries(LOOK).filter(([k]) => !phone || k !== 'zoom').map(e => row(...e)).join('')}<footer><b>Tixiv ${esc(version)}</b><button data-a="check">更新を確認</button><span>開発者 古野月雲</span></footer></div>`;
 }
 function dress() {
   const r = document.documentElement, t = look(S, 'theme');
@@ -281,7 +290,7 @@ function keep(ids, x, y) {
   pickDir(x, y, to => put(l, to, had).catch(fail));
 }
 const all = () => { for (const w of list) sel.add(w.id); marks(); };
-function marks() { head(); $('#view').classList.toggle('picking', sel.size > 0); for (const e of document.querySelectorAll('.w')) { const on = sel.has(+e.dataset.w); e.classList.toggle('sel', on); e.querySelector('.box')?.setAttribute('aria-pressed', on); } }
+function marks() { head(); $('#view').classList.toggle('picking', sel.size > 0); for (const e of document.querySelectorAll('.w')) { const on = sel.has(+e.dataset.w); e.classList.toggle('sel', on); e.querySelector('.box')?.setAttribute('aria-pressed', on); } hold(); }
 const target = e => {
   const t = drag && e.target.closest?.('.dir,.path [data-f]'); if (!t) return null;
   return drag.dir && under(folders, drag.dir).has(+t.dataset.f) ? null : t;
@@ -320,10 +329,10 @@ async function find(word, page = 1, who = null) {
     } else if (who && page === 1) { const all = await invoke('works_of', { uid: who.id }); res = { word, who, all, ids: [], total: all.length, page: 0, end: !all.length }; faceOf(who.id); }
     // Pages where every work is blocked are passed over, but only a few at a time.
     for (let i = 0, got = 0; !folk && i < 3 && !got && !res?.end; i++, page++) {
-      const r = who ? await invoke('artist', { uid: who.id, ids: res.all.slice((page - 1) * SHEET, page * SHEET) }) : await invoke('search', { word, target: S.target, old: S.old, mode: S.mode, noAi: S.tags.some(t => norm(t) === norm(AI)), page });
+      const r = who ? await invoke('artist', { uid: who.id, ids: res.all.slice((page - 1) * SHEET, page * SHEET) }) : await invoke('search', { word: crowd(word, S.many), target: S.target, order: order(), mode: S.mode, noAi: noAi(), page });
       for (const x of r.works) { const w = prepare(x), o = byId.get(w.id); if (o) Object.assign(o, w); else { works.push(w); byId.set(w.id, w); } }
       const had = new Set(res?.ids), no = blocker(S), add = r.ids.filter(i => !had.has(i));
-      res = who ? { ...res, ids: [...res.ids, ...add], page, end: page * SHEET >= res.all.length } : { word, ids: [...(res?.ids || []), ...add], total: r.total, page, end: !r.ids.length || page * 60 >= r.total };
+      res = who ? { ...res, ids: [...res.ids, ...add], page, end: page * SHEET >= res.all.length } : { word, top: page === 1 && !S.many && order() !== 'hot' ? r.top : res?.top || [], ids: [...(res?.ids || []), ...add], total: r.total, page, end: !r.ids.length || page * 60 >= r.total };
       got = add.filter(i => !no(byId.get(i))).length; if (res.end) break;
     }
   } catch (e) { fail(e); if (res) res.stuck = true; }
@@ -362,8 +371,6 @@ let toggle = null;
 // ---- one work, large
 let shown = 0, stood = 0;   // where the open work stood in the list
 async function big(id) {
-  // The phone's back button closes the work instead of the app.
-  if (touch && history.state !== 'big') history.pushState('big', '');
   cur = byId.get(id); stood = Math.max(0, list.findIndex(w => w.id === id)); const turn = ++shown; toggle = null;
   $('#big').innerHTML = `<div class="stage"><div class="roll"><img src="${src(thumb(cur.url))}" alt="${esc(cur.t)}" class="fit" ${size(cur.w, cur.h)}></div><button class="nx" style="left:0" data-a="prev" aria-label="前">${ic('l')}</button><button class="nx" style="right:0" data-a="next" aria-label="次">${ic('r')}</button></div><aside></aside>`;
   $('#big').style.setProperty('--z', scale()); $('#big').hidden = false; side(); $('#big').scrollTop = 0; $('#big').focus({ preventScroll: true });
@@ -400,7 +407,7 @@ const TALLEST = 2.2;
 // pixiv's large picture is at most 1200 on its longer side; reserving that keeps the view still while it loads.
 const size = (w, h, css = '') => { const k = Math.min(1, 1200 / Math.max(w, h)), a = Math.round(w * k), b = Math.round(h * k); return `width="${a}" height="${b}" draggable="false" style="--w:${a};--r:${a / b};${css}"`; };
 // How large the opened pictures are: 1 fills the window. Ctrl with the wheel changes it, and it stays for the next works.
-const EASE = .85, scale = () => +S.look?.big || EASE;
+const EASE = touch ? 1 : .85, scale = () => +S.look?.big || EASE;
 let keepScale = 0;
 function rescale(to, x, y) {
   const big = $('#big'), roll = $('.roll'); if (!roll) return;
@@ -411,6 +418,11 @@ function rescale(to, x, y) {
   clearTimeout(keepScale); keepScale = setTimeout(save, 400);
 }
 $('#big').addEventListener('wheel', e => { if (!e.ctrlKey) return; e.preventDefault(); rescale(scale() * Math.exp(-Math.max(-120, Math.min(120, e.deltaY * (e.deltaMode ? 33 : 1))) * .0015), e.clientX, e.clientY); }, { passive: false });
+// Two fingers do the same on a touch screen.
+let pinch = null; const apart = t => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
+$('#big').addEventListener('touchstart', e => { if (e.touches.length === 2 && e.target.closest('.stage')) { e.preventDefault(); pinch = { d: apart(e.touches), z: scale() }; } }, { passive: false });
+$('#big').addEventListener('touchmove', e => { const t = e.touches; if (!pinch || t.length !== 2) return; e.preventDefault(); rescale(pinch.z * apart(t) / pinch.d, (t[0].clientX + t[1].clientX) / 2, (t[0].clientY + t[1].clientY) / 2); }, { passive: false });
+for (const t of ['touchend', 'touchcancel']) $('#big').addEventListener(t, e => { if (e.touches.length < 2) pinch = null; });
 // A picture larger than the window is moved by dragging it.
 let pan = null, panned = false;
 $('#big').addEventListener('pointerdown', e => { panned = false; if (e.button === 0 && e.pointerType === 'mouse' && e.target.closest('.roll')) pan = { x: e.clientX, y: e.clientY, l: $('.roll').scrollLeft, t: $('#big').scrollTop }; });
@@ -430,9 +442,7 @@ function side() {
 }
 // A work that has left the list meanwhile gives its place to the one after it.
 const step = d => { const n = list.length, i = list.findIndex(w => w.id === cur.id); if (n) big(list[((i < 0 ? stood - (d > 0) : i) + d + n) % n].id); };
-const shut = () => { if (cur && history.state === 'big') history.back(); $('#big').hidden = true; $('#big').innerHTML = ''; cur = null; shown++; toggle = null; };
-
-addEventListener('popstate', () => { $('#menu').hidden = true; if (cur) shut(); });
+const shut = () => { $('#big').hidden = true; $('#big').innerHTML = ''; cur = null; shown++; toggle = null; };
 
 // ---- messages and menus
 function toast(t, u) {
@@ -546,7 +556,7 @@ document.addEventListener('click', e => {
   if (d.e) { v.ex = +d.e; empty = 0; go(); return; }
   ({
     login() { invoke('sign_in').catch(fail); }, open() { !cur && (sel.size || e.ctrlKey || e.shiftKey) ? choose(w, e.shiftKey) : big(w.id); }, prev() { step(-1); }, next() { step(1); }, close: shut, link() { const id = +/^https:\/\/www\.pixiv\.net\/(?:en\/)?artworks\/(\d+)/.exec(d.u)?.[1]; if (byId.has(id)) big(id); else invoke('open_link', { url: d.u }).catch(fail); },
-    async update() { got = 0; nav(); S.resume = { ...spot(), res: null, y: $('#view').scrollTop }; await save(); try { await invoke('update', { version: newer }); } catch (e) { got = null; delete S.resume; save(); nav(); toast(e === 'net' ? '更新失敗・GitHubに接続できない' : say(e)); } },
+    async update() { got = 0; nav(); S.resume = { ...spot(), res: null, y: $('#view').scrollTop }; await save(); try { await invoke('update', { version: newer }); if (phone) { got = null; delete S.resume; save(); nav(); } } catch (e) { got = null; delete S.resume; save(); nav(); toast(e === 'net' ? '更新失敗・GitHubに接続できない' : say(e)); } },
     mark() { mark(w); }, tag() { tagMenu(d.t, x, y); },
     user() { menu(mi('a', '作品一覧') + mi('s', 'この作者だけ') + '<hr>' + mi('b', 'ユーザーをブロック', 'red'), x, y, i => { if (i === 'a') artist(w.uid, w.u); else if (i === 'b') block('user', { id: w.uid, n: w.u }); else { v.q = w.u; if (v.page === 'new') v.ex = 0; shut(); go(); } }); },
     star() { w.star = w.star === +d.n ? 0 : +d.n; invoke('star', { id: w.id, n: w.star }); if (cur === w) side(); if (v.page === 'mark' && S.sort === 'star' && !cur) draw(); else refresh(w); },
@@ -554,8 +564,10 @@ document.addEventListener('click', e => {
     dir() { S.desc = !S.desc; save(); go(); }, bt() { v.tag = v.tag === d.t ? null : d.t; go(); },
     sync() { v.page === 'mark' ? syncMarks() : sync(); }, older() { if (busy) return; empty = 0; hunt = { left: HUNT, from: found(), had: list.length }; older(); }, halt() { hunt = null; empty = DRY; foot(); },
     again() { seek(d.t); }, artist() { artist(+d.u, d.n); }, forget() { S.past = S.past.filter(t => t !== d.t); save(); head(); }, next60: nextPage, wide() { seek(v.q.trim()); }, play() { toggle?.(); },
-    target() { menu(Object.entries(FIND).map(([k, t]) => mi(k, t, k === S.target ? 'on' : '')).join(''), x, y, k => { S.target = k; redo(); }); },
-    age() { menu(Object.entries(AGE).map(([k, t]) => mi(k, t, k === S.mode ? 'on' : '')).join(''), x, y, k => { S.mode = k; redo(); }); }, old() { S.old = !S.old; redo(); },
+    target() { menu(Object.entries(FIND).map(([k, t]) => mi(k, t, k === S.target ? 'on' : '')).join(''), x, y, k => { S.target = k; if (k !== 's_tag' && k !== 's_tag_tc') S.many = 0; redo(); }); },
+    age() { menu(Object.entries(AGE).map(([k, t]) => mi(k, t, k === S.mode ? 'on' : '')).join(''), x, y, k => { S.mode = k; redo(); }); }, order() { menu(Object.entries(ORDER).filter(([k]) => k !== 'hot' || premium).map(([k, t]) => mi(k, t, k === order() ? 'on' : '')).join(''), x, y, k => { S.order = k; redo(); }); },
+    many() { menu([0, ...MANY].map(n => mi(n, n ? `${n}users以上` : '指定なし', n === S.many ? 'on' : '')).join(''), x, y, n => { S.many = +n; if (S.many && S.target !== 's_tag_tc') S.target = 's_tag'; redo(); }); },
+    ai() { S.tags = noAi() ? S.tags.filter(t => norm(t) !== norm(AI)) : [...S.tags, AI]; save(); if (v.page === 'find' && res && !v.who) redo(); else draw(); },
     newex() { askTag(x, y, makeExt); }, addtag() { askTag(x, y, t => { if (!ex.tags.some(k => norm(k) === norm(t))) change(`「${t}」を追加`, () => ex.tags.push(t)); }); },
     untag() { change(ex.tags.length > 1 ? `「${d.t}」を外した` : `「${ex.n}」を削除`, () => { ex.tags = ex.tags.filter(t => t !== d.t); ex.just = ex.just?.filter(t => t !== d.t); if (!ex.tags.length) { S.ext.splice(v.ex - 1, 1); v.ex = 0; } }); },
     all() { ex.all = !ex.all; save(); go(); },
@@ -580,6 +592,8 @@ document.addEventListener('contextmenu', e => {
   if (e.target.closest('input')) return; e.preventDefault();
   const f = +e.target.closest('.dir,.path [data-f]')?.dataset.f; if (f) return dirMenu(f, e.clientX, e.clientY);
   const w = byId.get(+e.target.closest('[data-w]')?.dataset.w); if (!w) return;
+  // A long press starts choosing. What the menu offers is in the opened work and in the row for chosen works.
+  if (touch && !cur) { press = null; if (!sel.has(w.id)) choose(w); return; }
   if (sel.has(w.id) && !cur) { const ids = [...sel]; if (v.page !== 'shelf') return menu(mi('k', `${ids.length}個を本棚に入れる`), e.clientX, e.clientY, () => keep(ids, e.clientX, e.clientY)); return menu(mi('m', `${ids.length}個をフォルダに移す`) + mi('off', `${ids.length}個を本棚から外す`), e.clientX, e.clientY, i => i === 'm' ? move(ids, e.clientX, e.clientY) : takeOff(ids).catch(fail)); }
   menu(mi('web', 'pixivで開く') + (w.shelf === 0 ? mi('off', '本棚から外す') : mi('on', '本棚に入れる')) + mi('move', w.shelf === 0 ? 'フォルダに移す' : 'フォルダに入れる') + (!cur ? mi('pick', '選択') : '') + '<hr>' + mi('u', 'ユーザーをブロック', 'red') + '<h3>タグをブロック</h3>' + w.tags.map(t => mi('t' + t, t, 'red')).join(''), e.clientX, e.clientY, i => {
     const set = (on) => { w.shelf = on ? 0 : 1; on ? invoke('shelve', { ids: [w.id], byHand: true }) : invoke('unshelve', { ids: [w.id] }); draw(); };

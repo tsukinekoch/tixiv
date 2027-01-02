@@ -62,6 +62,38 @@ class PixivPage(private val activity: Activity) : Plugin(activity) {
     }
   }
 
+  private var app: WebView? = null
+
+  /** Back inside the app itself: its own page decides what that means. Off when nothing is left, so that Android leaves the app. */
+  private val inner = object : OnBackPressedCallback(false) {
+    override fun handleOnBackPressed() {
+      app?.evaluateJavascript("dispatchEvent(new Event('phoneback'))", null)
+    }
+  }
+
+  override fun load(webView: WebView) {
+    super.load(webView)
+    app = webView
+  }
+
+  @Command
+  fun hold(invoke: Invoke) {
+    val on = invoke.parseArgs(ShowArgs::class.java).on
+    activity.runOnUiThread {
+      if (on) front(inner)
+      inner.isEnabled = on
+      // The sign-in page lies on top and is asked first.
+      if (back.isEnabled) front(back)
+      invoke.resolve()
+    }
+  }
+
+  /** The app's own web view adds its handler late, and the one added last is asked first. */
+  private fun front(c: OnBackPressedCallback) {
+    c.remove()
+    (activity as ComponentActivity).onBackPressedDispatcher.addCallback(c)
+  }
+
   @SuppressLint("SetJavaScriptEnabled")
   @Command
   fun open(invoke: Invoke) {
@@ -141,9 +173,7 @@ class PixivPage(private val activity: Activity) : Plugin(activity) {
     val p = page ?: return
     if (on) {
       p.clearHistory()
-      // The app's own web view adds its handler late; adding again puts this one first.
-      back.remove()
-      (activity as ComponentActivity).onBackPressedDispatcher.addCallback(back)
+      front(back)
       p.bringToFront()
       p.requestFocus()
     }

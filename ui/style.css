@@ -219,3 +219,14 @@ nav button[aria-current=page] svg{fill:none}nav button:hover:not([aria-current])
 .people{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:2px;margin:0 8px 16px}.people button{display:flex;align-items:center;gap:14px;height:72px;padding:0 14px;background:var(--side);border-radius:3px;text-align:start}.people b{font-size:14px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.people button:hover{background:var(--ac);color:var(--on)}
 .artist{align-items:center;gap:12px;padding-bottom:6px}.artist b{font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #big h3{display:flex;align-items:baseline;justify-content:space-between}#big h3 button{font-size:13px;font-weight:500;color:var(--ac);text-decoration:underline;text-underline-offset:4px}
+
+/* ---- the search has five choices: beside the word when there is room, then a line of their own, then two lines of three on a phone */
+.best{margin:4px 8px 10px;font-size:14px;color:var(--ac)}.tool[aria-pressed=true]{background:var(--ac);color:var(--on)}.bar>:is([data-a=order],[data-a=many]){justify-content:space-between}.bar>[data-a=ai]{justify-content:center}
+@container main (max-width:1400px){.bar:has(.wide)::before{content:"";flex:0 0 100%;height:0;margin-top:-10px}.bar:has(.wide) h1{order:-3;flex:1 1 auto}.bar:has(.wide)>.num{order:-2}.bar:has(.wide)>.side{order:-1}.bar>.wide{flex:1 1 220px}}
+@container main (max-width:1060px){.bar>.wide{flex:1 1 100%}.bar>.wide~.tool{flex:1 1 0;min-width:0}}
+@container main (max-width:640px){.bar>.wide~.tool{padding:0 4px;gap:2px;justify-content:center;font-size:12px}.bar>.wide~.tool svg{display:none}}
+@container main (max-width:480px){.bar:has(.wide){display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}.bar:has(.wide)::before{display:none}.bar:has(.wide) h1{grid-column:span 2}.bar:has(.wide)>.side{order:-2;justify-self:end}.bar>.wide{grid-column:1/-1}.bar>.wide~.tool{width:auto}.bar:has(.wide)>.num{order:9;min-width:0}.bar:has(.wide)>.num input{min-width:0;flex:1}}
+@container main (max-width:480px){.bar:not(:has(.wide))>.num{flex:0 1 auto;min-width:0}.bar:not(:has(.wide))>.num input{width:64px}.bar{gap:8px}}
+@container main (max-width:480px){.bar>[data-a=sort]{flex:1 1 var(--unit)}}@container main (max-width:400px){.bar:not(:has(.wide)) h1{font-size:16px}.bar:not(:has(.wide))>.num input{width:44px}}
+/* Two fingers size the opened picture, not the page. */
+@media(hover:none){html{touch-action:pan-x pan-y}body{-webkit-touch-callout:none}.pic,.pic img{-webkit-user-select:none;user-select:none}}

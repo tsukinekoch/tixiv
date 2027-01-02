@@ -2,7 +2,6 @@ mod img;
 mod page;
 mod pipe;
 mod store;
-#[cfg(desktop)]
 pub mod update;
 
 use pipe::Pipe;
@@ -28,7 +27,7 @@ fn now() -> u64 {
 #[tauri::command]
 async fn load(s: State<'_, Store>) -> Result<Value, String> {
     Ok(json!({ "works": s.dump().map_err(|e| e.to_string())?, "folders": s.folders().map_err(|e| e.to_string())?, "settings": s.get("settings").and_then(|v| serde_json::from_str::<Value>(&v).ok()),
-        "uid": s.get("uid"), "newest": s.newest(), "end": s.get("feed_end").is_some(), "version": env!("CARGO_PKG_VERSION") }))
+        "uid": s.get("uid"), "phone": cfg!(mobile), "premium": s.get("premium").as_deref() == Some("1"), "newest": s.newest(), "end": s.get("feed_end").is_some(), "version": env!("CARGO_PKG_VERSION") }))
 }
 
 #[tauri::command]
@@ -140,6 +139,10 @@ async fn sync_marks(app: AppHandle, s: State<'_, Store>, t: State<'_, Turn>) -> 
             me.uid
         }
     };
+    // Whether the owner is a paying member is looked at once a day.
+    if s.get("premium_at").and_then(|v| v.parse::<u64>().ok()).is_none_or(|t| now().abs_diff(t) > 86400) {
+        let _ = app.state::<Pipe>().me(&app).await;
+    }
     let mut full = s.get("marks_done").is_none();
     loop {
         let mut off = false;
@@ -261,16 +264,27 @@ async fn open_link(app: AppHandle, url: String) -> Result<(), String> {
 
 /// One page of pixiv's own search.
 #[tauri::command]
-async fn search(app: AppHandle, s: State<'_, Store>, p: State<'_, Pipe>, word: String, target: String, old: bool, mode: String, no_ai: bool, page: u32) -> Result<Value, String> {
+async fn search(app: AppHandle, s: State<'_, Store>, p: State<'_, Pipe>, word: String, target: String, order: String, mode: String, no_ai: bool, page: u32) -> Result<Value, String> {
     if !matches!(target.as_str(), "s_tag" | "s_tag_full" | "s_tc" | "s_tag_tc") || !matches!(mode.as_str(), "all" | "safe" | "r18") {
         return Err("refused".into());
     }
+    let order = match order.as_str() {
+        "old" => "&order=date",
+        "hot" => "&order=popular_d",
+        _ => "",
+    };
     let w = percent_encoding::utf8_percent_encode(&word, percent_encoding::NON_ALPHANUMERIC);
-    let path = format!("/ajax/search/artworks/{w}?q={w}&p={page}&s_mode={target}&mode={mode}{}{}&lang=ja", if old { "&order=date" } else { "" }, if no_ai { "&ai_type=1" } else { "" });
+    let path = format!("/ajax/search/artworks/{w}?q={w}&p={page}&s_mode={target}&mode={mode}{order}{}&lang=ja", if no_ai { "&ai_type=1" } else { "" });
     let b = p.get(&app, &path, GAP).await?;
     let list = b["illustManga"]["data"].as_array().ok_or("changed")?;
     let (ids, _) = s.put(list, store::From::Search).map_err(|e| e.to_string())?;
-    Ok(json!({ "works": s.some(&ids).map_err(|e| e.to_string())?, "ids": ids, "total": b["illustManga"]["total"].as_i64().unwrap_or(0) }))
+    // pixiv adds a few popular works to the first page for everyone.
+    let best: Vec<Value> = ["recent", "permanent"].iter().filter_map(|k| b["popular"][*k].as_array()).flatten().cloned().collect();
+    let (mut top, _) = s.put(&best, store::From::Search).map_err(|e| e.to_string())?;
+    let mut once = HashSet::new();
+    top.retain(|i| once.insert(*i));
+    let all: Vec<i64> = ids.iter().copied().chain(top.iter().copied().filter(|i| !ids.contains(i))).collect();
+    Ok(json!({ "works": s.some(&all).map_err(|e| e.to_string())?, "ids": ids, "top": top, "total": b["illustManga"]["total"].as_i64().unwrap_or(0) }))
 }
 
 /// Users by name. Only pixiv's page for phones offers this as data; it gives ten at a time.
@@ -348,16 +362,24 @@ async fn update(app: AppHandle, version: String) -> Result<(), String> {
     Ok(())
 }
 
-/// An Android app cannot swap itself, so it does not look yet.
 #[cfg(mobile)]
 #[tauri::command]
-fn newer() -> Option<String> {
-    None
+async fn newer() -> Option<String> {
+    tauri::async_runtime::spawn_blocking(update::newer).await.ok().flatten()
 }
 
+/// An Android app cannot swap itself: the browser fetches the package and Android installs it over this one.
 #[cfg(mobile)]
 #[tauri::command]
-fn update() {}
+async fn update(app: AppHandle, version: String) -> Result<(), String> {
+    page::open_out(&app, &update::package(&version).ok_or("net")?).await
+}
+
+/// Whether the phone's back button belongs to the app's own pages right now.
+#[tauri::command]
+async fn hold_back(app: AppHandle, on: bool) -> Result<(), String> {
+    page::hold(&app, on).await
+}
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -378,7 +400,7 @@ pub fn run() {
                 })
             });
         })
-        .invoke_handler(tauri::generate_handler![load, save, look, sign_in, sync_feed, older, sync_marks, mark, star, shelve, unshelve, undo_shelve, folder, drop_folder, pages, search, ugoira, people, works_of, artist, about, face, open_web, open_link, newer, update])
+        .invoke_handler(tauri::generate_handler![load, save, look, sign_in, sync_feed, older, sync_marks, mark, star, shelve, unshelve, undo_shelve, folder, drop_folder, pages, search, ugoira, people, works_of, artist, about, face, open_web, open_link, newer, update, hold_back])
         .setup(|app| {
             let dir = app.path().app_local_data_dir()?;
             std::fs::create_dir_all(&dir)?;

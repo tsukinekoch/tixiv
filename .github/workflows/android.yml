@@ -1,0 +1,41 @@
+# Runs the Android app on an emulator against the stand-in pixiv, and keeps a package for trying out.
+name: android
+on:
+  push:
+    paths-ignore: ['**.md']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  emulator:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: Swatinem/rust-cache@v2
+        with: { workspaces: src-tauri }
+      - name: Let the emulator use the processor
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - run: scripts/setup-android.sh x86_64-linux-android aarch64-linux-android
+      - name: Build for the test
+        run: |
+          PC_BASE=http://127.0.0.1:8787 tauri android build --debug --apk --target x86_64
+          mkdir -p out && cp "$(find src-tauri/gen/android/app/build/outputs/apk -path '*debug*' -name '*.apk' | head -1)" out/test.apk
+      - run: scripts/build-apk.sh x86_64 out/release.apk
+      - run: npm install --no-save playwright@1.66.1
+        env: { PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1' }
+      - run: scripts/test-android.sh out/test.apk out/release.apk
+        env: { OUT: '${{ runner.temp }}/android' }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: screens, path: '${{ runner.temp }}/android', retention-days: 7 }
+      - run: scripts/build-apk.sh aarch64 out/Tixiv-trial.apk
+      - uses: actions/upload-artifact@v4
+        with: { name: Tixiv-trial, path: out/Tixiv-trial.apk, retention-days: 14 }

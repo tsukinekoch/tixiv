@@ -62,3 +62,32 @@ jobs:
           (cd out && sha256sum Tixiv.exe > Tixiv.exe.sha256)
           if gh release view "v$v" >/dev/null 2>&1; then gh release upload "v$v" out/* --clobber
           else gh release create "v$v" out/* --target "$GITHUB_SHA" --title "Tixiv $v" --notes "Download Tixiv.exe and open it. Nothing to install."; fi
+  # The Android package goes beside the exe once the owner's key is among the repository's secrets.
+  android:
+    needs: windows
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      GH_TOKEN: ${{ github.token }}
+      KEY: ${{ secrets.TIXIV_KEYSTORE_BASE64 }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: v
+        run: |
+          v=$(node -p "require('./src-tauri/tauri.conf.json').version"); echo "v=$v" >> "$GITHUB_OUTPUT"
+          if [ -z "$KEY" ]; then echo "skip=1" >> "$GITHUB_OUTPUT"; echo "::notice::No signing key yet, so no Tixiv.apk"; fi
+      - if: '!steps.v.outputs.skip'
+        uses: Swatinem/rust-cache@v2
+        with: { workspaces: src-tauri }
+      - if: '!steps.v.outputs.skip'
+        run: scripts/setup-android.sh aarch64-linux-android
+      - if: '!steps.v.outputs.skip'
+        env:
+          TIXIV_KEY_PASSWORD: ${{ secrets.TIXIV_KEY_PASSWORD }}
+          TIXIV_KEYSTORE: ${{ runner.temp }}/own.keystore
+        run: |
+          base64 -d <<< "$KEY" > "$TIXIV_KEYSTORE"
+          scripts/build-apk.sh aarch64 out/Tixiv.apk
+          rm "$TIXIV_KEYSTORE"
+          (cd out && sha256sum Tixiv.apk > Tixiv.apk.sha256)
+          gh release upload "v${{ steps.v.outputs.v }}" out/Tixiv.apk out/Tixiv.apk.sha256 --clobber

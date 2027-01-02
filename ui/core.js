@@ -10,7 +10,7 @@ export function prepare(w) {
   w.find = norm([w.t, w.u, ...w.tags].join('\n'));
   return w;
 }
-export const defaults = () => ({ past: [], target: 's_tag', old: false, mode: 'all', ext: [], users: [], tags: [], n: 0, sort: 'add', desc: true, look: {} });
+export const defaults = () => ({ past: [], target: 's_tag', order: 'new', many: 0, mode: 'all', ext: [], users: [], tags: [], n: 0, sort: 'add', desc: true, look: {} });
 // How the app itself looks and starts. The first choice of each is what applies until the owner picks another.
 export const LOOK = {
   theme: ['テーマ', { auto: '自動', light: 'ライト', dark: 'ダーク', black: '黒' }],
@@ -36,6 +36,9 @@ export function upgrade(s) {
     delete e.exact;
     delete e.s; delete e.every; delete e.to;
   }
+  // Before 0.6 the order of a search was a switch.
+  if (s.old) s.order = 'old';
+  delete s.old;
   return s;
 }
 export const blocker = s => {
@@ -46,6 +49,11 @@ export const SORT = {
   add: ['追加した順', w => w.bid], date: ['投稿日', w => w.d], user: ['作者', w => w.u], title: ['タイトル', w => w.t], star: ['評価', w => w.star],
 };
 export const FIND = { s_tag: 'タグ', s_tag_full: 'タグと完全一致', s_tc: 'タイトル・説明', s_tag_tc: 'すべて', user: 'ユーザー' };
+export const ORDER = { new: '新しい順', old: '古い順', hot: '人気順' };
+// Popular works carry a tag like 1000users入り. A work that went further may have only the later tag, so every step from the chosen one counts.
+export const MANY = [100, 500, 1000, 5000, 10000];
+const STEPS = [100, 300, 500, 1000, 3000, 5000, 10000, 20000, 30000, 50000, 100000];
+export const crowd = (word, n) => n ? `${/\sOR\s/.test(word) ? `(${word})` : word} (${STEPS.filter(x => x >= n).map(x => `${x}users入り`).join(' OR ')})` : word;
 export const AGE = { all: '全年齢とR-18', safe: '全年齢', r18: 'R-18' };
 // Folders of the shelf. 0 is the shelf itself.
 const byName = (a, b) => a.n.localeCompare(b.n, 'ja', { numeric: true }) || a.id - b.id;

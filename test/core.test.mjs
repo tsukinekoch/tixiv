@@ -1,5 +1,5 @@
 import test from 'node:test'; import assert from 'node:assert/strict';
-import { prepare, pick, defaults, place, thumb, matches, upgrade, TALL, tree, under, path, freeName, goal } from '../ui/core.js';
+import { crowd, prepare, pick, defaults, place, thumb, matches, upgrade, TALL, tree, under, path, freeName, goal } from '../ui/core.js';
 const w = (id, o = {}) => prepare({ id, k: 0, t: 't' + id, uid: 1, u: 'a', tags: ['猫'], w: 100, h: 100, n: 1, ai: 1, at: '2026-01-01T00:00:00+09:00', url: '', gone: false, feed: true, bid: null, star: 0, shelf: null, ...o });
 const ids = a => a.map(x => x.id);
 test('tags match across width and case', () => { assert.ok(matches(w(1, { tags: ['ＣＡＴ'] }), { tags: ['cat'] })); assert.ok(!matches(w(1, { tags: ['cats'] }), { tags: ['cat'], just: ['ＣＡＴ'] })); });
@@ -47,4 +47,9 @@ test('caption links lead to web addresses only', () => {
   assert.equal(goal('/jump.php?url=https%3A%2F%2Fexample.com%2F'), 'https://example.com/');
   assert.equal(goal('https://www.pixiv.net/artworks/123'), 'https://www.pixiv.net/artworks/123');
   for (const x of ['javascript:alert(1)', '/jump.php?javascript%3Aalert(1)', 'file:///c:/x.exe', '/jump.php?%zz']) assert.equal(goal(x), '');
+});
+
+test('popularity steps reach works that went further', () => {
+  assert.equal(crowd('ねこ', 0), 'ねこ'); assert.match(crowd('ねこ', 5000), /^ねこ \(5000users入り OR 10000users入り OR .*100000users入り\)$/); assert.ok(crowd('a OR b', 100).startsWith('(a OR b) (100users入り'));
+  assert.equal(upgrade({ ext: [], old: true }).order, 'old');
 });

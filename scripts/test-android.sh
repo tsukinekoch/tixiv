@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+# Runs the Android app on an emulator. $1 is the test build (made with PC_BASE), $2 the release build.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+export OUT="${OUT:-/tmp/android}" PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
+IMG="system-images;android-36;google_apis;x86_64" T=$(ls -d "$ANDROID_HOME"/cmdline-tools/*/bin | tail -1); mkdir -p "$OUT"
+(yes || true) | "$T/sdkmanager" --install emulator "$IMG" > /dev/null
+echo no | "$T/avdmanager" create avd -f -n tixiv -k "$IMG" -d pixel_7 > /dev/null
+emulator -avd tixiv -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 4096 > "$OUT/emulator.log" 2>&1 &
+trap 'adb emu kill > /dev/null 2>&1 || true' EXIT
+timeout 600 adb wait-for-device; timeout 600 bash -c 'until [ "$(adb shell getprop sys.boot_completed | tr -d "\r")" = 1 ]; do sleep 3; done'
+adb shell settings put system screen_off_timeout 1800000; adb shell input keyevent 82; adb shell dumpsys package com.google.android.webview | grep -m1 versionName || true
+# Nothing here may reach the real pixiv; the stand-in comes over the cable.
+adb shell cmd connectivity airplane-mode enable; sleep 3
+node test/android.mjs "$1"
+# The release build is shrunk, which could drop the parts that are found by name only.
+adb uninstall dev.tsukineko.tixiv; adb install "$2"; adb logcat -c
+adb shell am start -W -n dev.tsukineko.tixiv/.MainActivity; sleep 15
+adb exec-out screencap -p > "$OUT/7-release.png"
+adb shell uiautomator dump /sdcard/u.xml > /dev/null; adb shell cat /sdcard/u.xml | grep -q 'pixivにログイン' || { adb logcat -d | grep -iE 'AndroidRuntime|tixiv|rust' | tail -60; echo "The release build shows no sign-in button"; exit 1; }
+echo "ok release build starts"

@@ -71,6 +71,10 @@ mod os {
         w.hide().map_err(|e| e.to_string())
     }
 
+    pub async fn hold(_: &AppHandle, _: bool) -> Result<(), String> {
+        Ok(())
+    }
+
     /// Opens an address in the user's own browser.
     pub async fn open_out(_: &AppHandle, url: &str) -> Result<(), String> {
         open::that_detached(url).map_err(|e| e.to_string())
@@ -133,6 +137,10 @@ mod os {
 
     pub async fn show(app: &AppHandle, on: bool) -> Result<(), String> {
         call(app, "show", json!({ "on": on })).await.map(drop)
+    }
+
+    pub async fn hold(app: &AppHandle, on: bool) -> Result<(), String> {
+        call(app, "hold", json!({ "on": on })).await.map(drop)
     }
 
     pub async fn open_out(app: &AppHandle, url: &str) -> Result<(), String> {

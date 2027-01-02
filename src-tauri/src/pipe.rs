@@ -203,6 +203,10 @@ impl Pipe {
         let r = self.send(app, "/", "{credentials:'same-origin'}", 300).await?;
         let uid = r.u.filter(|u| !u.is_empty() && u != "0" && u.bytes().all(|c| c.is_ascii_digit())).or_else(|| find_uid(&r.b));
         let uid = uid.ok_or("login")?;
+        // Only a paying member gets an order by popularity.
+        let s = app.state::<Store>();
+        s.set("premium", if find_premium(&r.b) { "1" } else { "0" });
+        s.set("premium_at", &crate::now().to_string());
         Ok(Me { uid, token: find_token(&r.b) })
     }
 
@@ -232,6 +236,10 @@ fn find_uid(html: &str) -> Option<String> {
     None
 }
 
+fn find_premium(html: &str) -> bool {
+    regex::Regex::new(r#"(?:userData|"self|user\s*:)[^<]{0,1500}?premium\\*["']?\s*:\s*(true|false)"#).unwrap().captures(html).is_some_and(|c| &c[1] == "true")
+}
+
 fn find_token(html: &str) -> Option<String> {
     let re = regex::Regex::new(r#"token\\*"?\s*[:=]\s*\\*"([0-9a-f]{32})"#).unwrap();
     re.captures(html).map(|c| c[1].to_string())
@@ -249,6 +257,12 @@ mod tests {
         assert_eq!(find_token(&format!(r#"\"token\":\"{t}\","#)).as_deref(), Some(t));
         assert_eq!(find_token(&format!(r#"pixiv.context.token = "{t}";"#)).as_deref(), Some(t));
         assert_eq!(find_token(r#""token":"""#), None);
+    }
+    #[test]
+    fn knows_a_paying_member() {
+        assert!(find_premium(r#"\"userData\":{\"self\":{\"id\":\"1\",\"premium\":true,"#));
+        assert!(!find_premium(r#"\"userData\":{\"self\":{\"id\":\"1\",\"premium\":false},\"x\":{\"premium\":true}"#));
+        assert!(!find_premium("nothing"));
     }
     #[test]
     fn a_stop_ends_and_survives_a_moved_clock() {

@@ -22,5 +22,7 @@ node test/android.mjs "$1"
 adb uninstall dev.tsukineko.tixiv; adb install "$2"; adb logcat -c
 adb shell am start -W -n dev.tsukineko.tixiv/.MainActivity; sleep 15
 adb exec-out screencap -p > "$OUT/7-release.png"
-adb shell uiautomator dump /sdcard/u.xml > /dev/null; adb shell cat /sdcard/u.xml | grep -q 'pixivにログイン' || { adb logcat -d | grep -iE 'AndroidRuntime|tixiv|rust' | tail -60; echo "The release build shows no sign-in button"; exit 1; }
+# A page tells what it says only some time after it is first asked.
+seen() { for _ in 1 2 3 4 5 6; do adb shell uiautomator dump /sdcard/u.xml > /dev/null 2>&1 || true; if adb shell cat /sdcard/u.xml | grep 'pixivにログイン' > /dev/null; then return 0; fi; sleep 4; done; return 1; }
+seen || { adb logcat -d | grep -iE 'AndroidRuntime|tixiv|rust' | tail -60; echo "The release build shows no sign-in button"; exit 1; }
 echo "ok release build starts"

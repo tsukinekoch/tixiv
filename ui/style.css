@@ -232,4 +232,4 @@ nav button[aria-current=page] svg{fill:none}nav button:hover:not([aria-current])
 @media(hover:none){html{touch-action:pan-x pan-y}body{-webkit-touch-callout:none}.pic,.pic img{-webkit-user-select:none;user-select:none}}
 button{-webkit-tap-highlight-color:transparent}
 /* On a phone the update gets a line of its own above the pages. */
-@media(max-width:480px){nav{flex-wrap:wrap}nav .upd{order:-1;flex:0 0 100%;width:100%;height:40px;margin:0;border-radius:0}}
+@media(max-width:480px){nav{flex-wrap:wrap}nav button:not(.upd){flex:1 1 0}nav .upd{order:-1;flex:0 0 100%;width:100%;height:40px;margin:0;border-radius:0}}

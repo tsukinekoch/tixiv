@@ -12,6 +12,8 @@ E=$!
 trap 'tail -25 "$OUT/emulator.log"; adb emu kill > /dev/null 2>&1 || true; rm -rf "$ANDROID_AVD_HOME"' EXIT
 sleep 8; kill -0 $E || { echo "The emulator closed by itself"; exit 1; }
 timeout 120 adb wait-for-device; timeout 600 bash -c 'until [ "$(adb shell getprop sys.boot_completed | tr -d "\r")" = 1 ]; do sleep 3; done'
+# The slow machine makes Android complain about its own parts, in a window that would take every press.
+adb shell settings put global hide_error_dialogs 1; adb shell am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS > /dev/null 2>&1 || true
 adb shell settings put system screen_off_timeout 1800000; adb shell input keyevent 82; adb shell dumpsys package com.google.android.webview | grep -m1 versionName || true
 # Nothing here may reach the real pixiv; the stand-in comes over the cable.
 adb shell cmd connectivity airplane-mode enable; sleep 3

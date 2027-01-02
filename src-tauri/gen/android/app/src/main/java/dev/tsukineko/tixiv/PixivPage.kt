@@ -118,8 +118,7 @@ class PixivPage(private val activity: Activity) : Plugin(activity) {
         }
       }
       p.visibility = View.INVISIBLE
-      activity.findViewById<ViewGroup>(android.R.id.content)
-        .addView(p, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+      attach(p)
       page = p
       p.loadUrl(args.url)
       invoke.resolve()
@@ -169,9 +168,18 @@ class PixivPage(private val activity: Activity) : Plugin(activity) {
     if (p == null) invoke.reject("net") else f(p)
   }
 
+  /** The app's own web view arrives after this page and takes the whole screen, which drops everything that was there. */
+  private fun attach(p: WebView) {
+    val screen = activity.findViewById<ViewGroup>(android.R.id.content)
+    if (p.parent === screen) return
+    (p.parent as? ViewGroup)?.removeView(p)
+    screen.addView(p, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+  }
+
   private fun show(on: Boolean) {
     val p = page ?: return
     if (on) {
+      attach(p)
       p.clearHistory()
       front(back)
       p.bringToFront()

@@ -1,7 +1,7 @@
 // A stand-in for pixiv that speaks the same shapes. It logs every request it gets.
 import http from 'node:http'; import { deflateSync, crc32 } from 'node:zlib';
 export const PORT = 8787, base = `http://127.0.0.1:${PORT}`, log = [];
-export const st = { release: null, in: false, newest: 1000, status: 0, marks: new Map() };
+export const st = { release: null, in: false, newest: 1000, status: 0, slow: 1200, marks: new Map() };
 const TOKEN = '83332ba3da54d99b56e925728c295b28', TAGS = [['夜景', '背景'], ['メカ', 'オリジナル'], ['ねこ'], ['花', '植物'], ['女の子']], U = ['凪いろ', 'とても長い名前のイラストレーター', 'ao'];
 export const work = i => ({ id: String(i), title: `作品${i}`, illustType: i % 17 ? 0 : 2, userId: String(10 + i % 3), userName: U[i % 3], tags: i > 960 && i <= 1000 && i % 5 === 4 ? [...TAGS[4], '限定'] : TAGS[i % 5], width: 800, height: [600, 1100, 800, 1200, 9000][i % 11 === 0 ? 4 : i % 4], pageCount: i % 6 ? 1 : 3, aiType: i % 9 ? 1 : 2, createDate: new Date(Date.UTC(2026, 0, 1) + i * 36e5).toISOString(), url: `${base}/img/${i}.png`, isMasked: false, bookmarkData: st.marks.has(i) ? { id: String(st.marks.get(i).b), private: st.marks.get(i).p } : null });
 for (let i = 0; i < 230; i++) st.marks.set(400 + i, { b: 5000 + i, p: i % 10 === 0 });
@@ -18,7 +18,7 @@ export const server = http.createServer(async (q, r) => {
   if (p.startsWith('/releases/')) { const x = st.release; if (!x) { r.writeHead(404); return r.end(); } if (p.endsWith('/latest')) { r.writeHead(302, { Location: `${base}/releases/tag/v${x.v}` }); return r.end(); } r.writeHead(200); return r.end(p.endsWith('.sha256') ? `${x.sum} *Tixiv.exe\n` : x.exe); }
   if (p === '/robots.txt') { r.writeHead(200, { 'Content-Type': 'text/plain' }); return r.end('User-agent: *'); }
   if (p.startsWith('/img/')) { if (q.headers.referer !== 'https://www.pixiv.net/') { r.writeHead(403); return r.end(); } if (p.endsWith('.zip')) { r.writeHead(200); return r.end(zip([0, 1, 2, 3].map(n => [`00000${n}.png`, png(n)]))); } r.writeHead(200, { 'Content-Type': 'image/png' }); return r.end(png(+p.match(/\d+/)[0])); }
-  if (p === '/login') { r.writeHead(200, { 'Content-Type': 'text/html' }); return r.end('<script>setTimeout(()=>{document.cookie="sid=1;path=/;max-age=9999";location.href="/"},1200)</script>login'); }
+  if (p === '/login') { r.writeHead(200, { 'Content-Type': 'text/html' }); return r.end(`<script>setTimeout(()=>{document.cookie="sid=1;path=/;max-age=9999";location.href="/"},${st.slow})</script><p>stand-in sign-in`); }
   if (p === '/') { r.writeHead(200, { 'Content-Type': 'text/html' }); return r.end(me ? `<script id="__NEXT_DATA__" type="application/json">{"s":"{\\"api\\":{\\"token\\":\\"${TOKEN}\\"},\\"userData\\":{\\"self\\":{\\"id\\":\\"77\\",\\"premium\\":${!!st.premium}}}}"}</script><script>x={user_id:'77'}</script>` : `<script>x={user_id:''}</script>`); }
   if (st.status) return json({ error: true }, st.status);
   if (!me) return json({ error: true, message: 'login', body: [] }, 401);

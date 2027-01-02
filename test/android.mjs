@@ -29,7 +29,7 @@ let page; const launch = async () => {
 };
 try {
   await step('opens and asks to sign in', async () => { await launch(); await page.waitForSelector('.hello .pri'); await zz(2000); shot('1-login'); assert.deepEqual(log.map(l => l.p).filter(p => p !== '/robots.txt' && p !== '/favicon.ico'), []); });
-  await step('signs in over the app, then the feed arrives', async () => { await page.tap('.hello .pri'); await zz(1500); shot('2-signin'); await page.waitForFunction(() => document.querySelectorAll('.w').length > 3); await page.waitForFunction(() => !document.querySelector('.spin')); });
+  await step('signs in over the app, then the feed arrives', async () => { st.slow = 15000; await page.tap('.hello .pri'); await zz(5000); shot('2-signin'); sh('uiautomator', 'dump', '/sdcard/u.xml'); assert.match(sh('cat', '/sdcard/u.xml'), /stand-in sign-in/); await page.waitForFunction(() => document.querySelectorAll('.w').length > 3); await page.waitForFunction(() => !document.querySelector('.spin')); });
   await step('pictures load', async () => { await page.waitForFunction(() => [...document.querySelectorAll('.w img')].every(i => i.naturalWidth > 0)); await zz(2000); shot('3-new'); });
   await step('back closes a work, not the app', async () => { await page.tap('.w [data-a=open]'); await page.waitForFunction(() => document.querySelector('.roll img[loading],.roll canvas')); await zz(1500); shot('4-big'); sh('input', 'keyevent', 'KEYCODE_BACK'); await page.waitForFunction(() => document.querySelector('#big').hidden); assert.ok(sh('pidof', PKG)); });
   await step('two fingers size the opened picture', async () => {

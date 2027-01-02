@@ -33,6 +33,17 @@ jobs:
         env: { PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1' }
       - run: scripts/test-android.sh out/test.apk out/release.apk
         env: { OUT: '${{ runner.temp }}/android' }
+      - name: Small copies of the screens, for reading from the log
+        if: always()
+        run: |
+          pip install -q --break-system-packages pillow
+          python3 - "${{ runner.temp }}/android" <<'P'
+          import base64, glob, io, os, sys
+          from PIL import Image
+          for f in sorted(glob.glob(sys.argv[1] + '/*.png')):
+              i = Image.open(f).convert('RGB'); i.thumbnail((360, 800)); b = io.BytesIO(); i.save(b, 'JPEG', quality=60)
+              print('SCREEN', os.path.basename(f), base64.b64encode(b.getvalue()).decode())
+          P
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: screens, path: '${{ runner.temp }}/android', retention-days: 7 }

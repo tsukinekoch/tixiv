@@ -5,10 +5,13 @@ cd "$(dirname "$0")/.."
 export OUT="${OUT:-/tmp/android}" PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
 IMG="system-images;android-36;google_apis;x86_64" T=$(ls -d "$ANDROID_HOME"/cmdline-tools/*/bin | tail -1); mkdir -p "$OUT"
 (yes || true) | "$T/sdkmanager" --install emulator "$IMG" > /dev/null
+export ANDROID_AVD_HOME="$OUT/avd"; mkdir -p "$ANDROID_AVD_HOME"
 echo no | "$T/avdmanager" create avd -f -n tixiv -k "$IMG" -d pixel_7 > /dev/null
 emulator -avd tixiv -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 4096 > "$OUT/emulator.log" 2>&1 &
-trap 'adb emu kill > /dev/null 2>&1 || true' EXIT
-timeout 600 adb wait-for-device; timeout 600 bash -c 'until [ "$(adb shell getprop sys.boot_completed | tr -d "\r")" = 1 ]; do sleep 3; done'
+E=$!
+trap 'tail -25 "$OUT/emulator.log"; adb emu kill > /dev/null 2>&1 || true; rm -rf "$ANDROID_AVD_HOME"' EXIT
+sleep 8; kill -0 $E || { echo "The emulator closed by itself"; exit 1; }
+timeout 120 adb wait-for-device; timeout 600 bash -c 'until [ "$(adb shell getprop sys.boot_completed | tr -d "\r")" = 1 ]; do sleep 3; done'
 adb shell settings put system screen_off_timeout 1800000; adb shell input keyevent 82; adb shell dumpsys package com.google.android.webview | grep -m1 versionName || true
 # Nothing here may reach the real pixiv; the stand-in comes over the cable.
 adb shell cmd connectivity airplane-mode enable; sleep 3

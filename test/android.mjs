@@ -4,7 +4,9 @@ import { server, log, PORT, st } from './mock.mjs';
 const OUT = process.env.OUT || '/tmp/android', PKG = 'dev.tsukineko.tixiv', zz = ms => new Promise(r => setTimeout(r, ms)); fs.mkdirSync(OUT, { recursive: true });
 const adb = (...a) => execFileSync(process.env.ADB || 'adb', a, { maxBuffer: 1 << 26 }), sh = (...a) => adb('shell', ...a).toString().trim();
 const shot = n => fs.writeFileSync(`${OUT}/${n}.png`, adb('exec-out', 'screencap', '-p'));
-const step = async (n, f) => { const t = Date.now(); await f(); console.log('ok', n, Date.now() - t + 'ms'); };
+let bad = 0;
+// A failed step does not hide what the later ones would say.
+const step = async (n, f) => { const t = Date.now(); try { await f(); console.log('ok', n, Date.now() - t + 'ms'); } catch (e) { bad++; console.log('FAIL', n, e.stack); try { shot('fail-' + bad); } catch {} } };
 await new Promise(r => server.listen(PORT, '127.0.0.1', r)); adb('reverse', `tcp:${PORT}`, `tcp:${PORT}`);
 if (process.argv[2]) { adb('install', '-r', process.argv[2]); }
 sh('pm', 'clear', PKG); st.release = null;
@@ -25,9 +27,8 @@ let page; const launch = async () => {
   sh('am', 'start', '-W', '-n', `${PKG}/.MainActivity`);
   for (const end = Date.now() + 60000; ;) { try { page = await connect(); return; } catch (e) { if (Date.now() > end) throw e; } await zz(1000); }
 };
-let bad = 0;
 try {
-  await step('opens and asks to sign in', async () => { await launch(); await page.waitForSelector('.hello .pri'); shot('1-login'); assert.equal(log.length, 0 + log.filter(l => l.p === '/robots.txt').length); });
+  await step('opens and asks to sign in', async () => { await launch(); await page.waitForSelector('.hello .pri'); await zz(2000); shot('1-login'); assert.deepEqual(log.map(l => l.p).filter(p => p !== '/robots.txt' && p !== '/favicon.ico'), []); });
   await step('signs in over the app, then the feed arrives', async () => { await page.tap('.hello .pri'); await zz(1500); shot('2-signin'); await page.waitForFunction(() => document.querySelectorAll('.w').length > 3); await page.waitForFunction(() => !document.querySelector('.spin')); });
   await step('pictures load', async () => { await page.waitForFunction(() => [...document.querySelectorAll('.w img')].every(i => i.naturalWidth > 0)); await zz(2000); shot('3-new'); });
   await step('back closes a work, not the app', async () => { await page.tap('.w [data-a=open]'); await page.waitForFunction(() => document.querySelector('.roll img[loading],.roll canvas')); await zz(1500); shot('4-big'); sh('input', 'keyevent', 'KEYCODE_BACK'); await page.waitForFunction(() => document.querySelector('#big').hidden); assert.ok(sh('pidof', PKG)); });
